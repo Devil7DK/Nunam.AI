@@ -2,6 +2,7 @@ using System.ClientModel;
 using System.IO;
 using Microsoft.Extensions.Options;
 using Nunam.Core.AI;
+using Nunam.Core.AI.Safety;
 using Nunam.Core.Agents;
 using Nunam.Core.Entities;
 using Nunam.Core.Files;
@@ -15,7 +16,10 @@ namespace Nunam.AIWorker.Workers
     /// while no higher-priority provider is available, or, for a provider that takes overflow, while all
     /// of those are busy. A provider that can't be reached or refuses its key backs off and hands its job
     /// back, so another provider can take it; one that answers with nothing passes the job straight on.
-    /// The file's Embed job is queued with each result, so the vector includes what the model saw.
+    /// A provider limited by safety rating only sees an image after the safety check has rated it low
+    /// enough; one rated too private goes to a provider that may see it, or back to the queue, where
+    /// the server keeps it from the providers that may not. The file's Embed job is queued with each
+    /// result, so the vector includes what the model saw.
     /// </summary>
     public class DescribeWorker(WorkerServer server, IOptions<AIWorkerOptions> options, ILogger<DescribeWorker> logger)
         : BackgroundService
@@ -23,6 +27,8 @@ namespace Nunam.AIWorker.Workers
         private readonly AIWorkerOptions _options = options.Value;
         private readonly Lock _gate = new();
         private readonly Dictionary<Guid, Provider> _providers = [];
+        private WorkerSafetyCheck? _safetySettings;
+        private SafetyChecker? _safety;
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -61,9 +67,11 @@ namespace Nunam.AIWorker.Workers
             }
         }
 
-        /// <summary>Picks up providers added, changed, disabled or out of budget since the last look.</summary>
+        /// <summary>Picks up providers added, changed, disabled or out of budget since the last look, and the safety check.</summary>
         private async Task RefreshAsync(CancellationToken stoppingToken)
         {
+            await RefreshSafetyCheckAsync(stoppingToken);
+
             List<WorkerDescribeProvider> settings;
             try
             {
@@ -81,7 +89,7 @@ namespace Nunam.AIWorker.Workers
                 foreach (var s in settings)
                 {
                     seen.Add(s.Id);
-                    if (_providers.TryGetValue(s.Id, out var current) && current.Settings with { BudgetRemainingUsd = null } == s with { BudgetRemainingUsd = null })
+                    if (_providers.TryGetValue(s.Id, out var current) && current.Settings.SameSettingsAs(s))
                     {
                         // Spend counted by the server now includes what this worker recorded.
                         current.Settings = s;
@@ -93,8 +101,9 @@ namespace Nunam.AIWorker.Workers
                         var provider = new Provider(s, new ImageDescriber(s.Kind, s.BaseUrl, s.ApiKey, s.Model, s.Prompt,
                             s.MaxOutputTokens, s.DisableReasoning, TimeSpan.FromSeconds(_options.DescribeTimeoutSeconds)));
                         _providers[s.Id] = provider;
-                        logger.LogInformation("Describing with {Name} ({Model}): priority {Priority}, {Concurrency} at a time{Overflow}",
-                            s.Name, s.Model, s.Priority, s.Concurrency, s.TakesOverflow ? ", takes overflow" : "");
+                        logger.LogInformation("Describing with {Name} ({Model}): priority {Priority}, {Concurrency} at a time{Overflow}{Safety}",
+                            s.Name, s.Model, s.Priority, s.Concurrency, s.TakesOverflow ? ", takes overflow" : "",
+                            s.MaxSafety is { } max ? $", images rated {max} or lower{(s.RequireVisionCheck ? " by the vision model" : "")}" : "");
                     }
                 }
                 foreach (var gone in _providers.Keys.Where(id => !seen.Contains(id)).ToList())
@@ -112,6 +121,42 @@ namespace Nunam.AIWorker.Workers
                     }
                 }
             }
+        }
+
+        private async Task RefreshSafetyCheckAsync(CancellationToken stoppingToken)
+        {
+            WorkerSafetyCheck settings;
+            try
+            {
+                settings = await server.SafetyCheckAsync(stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Could not fetch the safety check settings; keeping the current ones");
+                return;
+            }
+            if (settings == _safetySettings) return;
+
+            VisionSafetyClassifier? vision = null;
+            if (settings is { Mode: SafetyCheckMode.Vision, VisionBaseUrl: { Length: > 0 } url, VisionModel: { Length: > 0 } model })
+            {
+                vision = new VisionSafetyClassifier(settings.VisionKind, url, model, TimeSpan.FromSeconds(_options.SafetyCheckTimeoutSeconds));
+            }
+            var folder = Path.Combine(AppContext.BaseDirectory, _options.ModelFolder);
+            var checker = new SafetyChecker(settings.Mode, vision, folder, logger);
+            lock (_gate)
+            {
+                // Not disposed: lanes may still be checking with it.
+                _safety = checker;
+                _safetySettings = settings;
+            }
+            logger.LogInformation("Safety check: {Mode}{Vision}", settings.Mode,
+                vision is null ? "" : $" with {vision.Model}, the local classifier when it fails");
+        }
+
+        private SafetyChecker? CurrentSafety()
+        {
+            lock (_gate) return _safety;
         }
 
         private async Task RunLaneAsync(Provider provider, int lane, CancellationToken stoppingToken)
@@ -138,7 +183,7 @@ namespace Nunam.AIWorker.Workers
                         List<WorkerJob> jobs;
                         try
                         {
-                            jobs = await server.ClaimAsync(IndexJobKind.Describe, 1, 0, stoppingToken);
+                            jobs = await server.ClaimDescribeAsync(provider.Settings.Id, CurrentSafety()?.Mode ?? SafetyCheckMode.Off, stoppingToken);
                         }
                         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                         {
@@ -201,6 +246,56 @@ namespace Nunam.AIWorker.Workers
             var empty = new List<DescribeUsageReport>();
             var tried = new HashSet<Provider>();
             var current = provider;
+            var safety = job.Safety;
+            var source = job.SafetySource;
+            SafetyVerdict? verdict = null;
+
+            if (!current.Settings.MaySee(safety, source))
+            {
+                var checker = CurrentSafety();
+                if (checker is null or { Mode: SafetyCheckMode.Off }) return Result(job, JobOutcome.Returned);
+                try
+                {
+                    verdict = await checker.CheckAsync(preview, mediaType, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return Result(job, JobOutcome.Returned);
+                }
+                catch (InvalidDataException ex)
+                {
+                    logger.LogWarning(ex, "Could not rate {Path}; will retry", job.Path);
+                    return Result(job, JobOutcome.Retry);
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "The safety check failed; handing {Path} back", job.Path);
+                    await Task.Delay(TimeSpan.FromSeconds(_options.MinBackoffSeconds), stoppingToken);
+                    return Result(job, JobOutcome.Returned);
+                }
+                safety = verdict!.Safety;
+                source = verdict.Source;
+
+                if (!current.Settings.MaySee(safety, source))
+                {
+                    tried.Add(current);
+                    if (NextProvider(tried, job.Path, safety, source) is not { } allowed)
+                    {
+                        logger.LogInformation("Kept {Path} from {Name}: rated {Safety} by the {Source} check, and no provider that may see it is available",
+                            job.Path, current.Settings.Name, safety, source);
+                        // The vision model failed and the local rating isn't enough: don't claim the job straight back.
+                        if (checker.HasVision && source == SafetySource.Local)
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(_options.MinBackoffSeconds), stoppingToken);
+                        }
+                        return Result(job, JobOutcome.Returned, safety: verdict);
+                    }
+                    logger.LogInformation("Kept {Path} from {Name}: rated {Safety} by the {Source} check; handing it to {Next}",
+                        job.Path, current.Settings.Name, safety, source, allowed.Settings.Name);
+                    current = allowed;
+                }
+            }
+
             while (true)
             {
                 var settings = current.Settings;
@@ -219,11 +314,11 @@ namespace Nunam.AIWorker.Workers
                     }
                     await ReportAsync(current, null);
                     return new WorkerJobResult(job.Id, JobOutcome.Done, null, outcome.Text, null, QueueEmbed: true,
-                        new DescribeUsageReport(settings.Id, outcome.InputTokens, outcome.OutputTokens), empty.Count > 0 ? empty : null);
+                        new DescribeUsageReport(settings.Id, outcome.InputTokens, outcome.OutputTokens), empty.Count > 0 ? empty : null, verdict);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
-                    return Result(job, JobOutcome.Returned, emptyAttempts: empty);
+                    return Result(job, JobOutcome.Returned, emptyAttempts: empty, safety: verdict);
                 }
                 catch (Exception ex) when (IsProviderProblem(ex))
                 {
@@ -238,9 +333,9 @@ namespace Nunam.AIWorker.Workers
                     }
                     logger.LogWarning(ex, "{Name} is unavailable; handing the job back and pausing it for {Seconds} s", settings.Name, wait.TotalSeconds);
                     await ReportAsync(current, ex.Message);
-                    return Result(job, JobOutcome.Returned, emptyAttempts: empty);
+                    return Result(job, JobOutcome.Returned, emptyAttempts: empty, safety: verdict);
                 }
-                catch (EmptyDescriptionException ex) when (NextProvider(tried) is { } next)
+                catch (EmptyDescriptionException ex) when (NextProvider(tried, job.Path, safety, source) is { } next)
                 {
                     lock (_gate) current.UnreportedSpend += Cost(settings, ex.InputTokens, ex.OutputTokens);
                     empty.Add(new DescribeUsageReport(settings.Id, ex.InputTokens, ex.OutputTokens));
@@ -258,11 +353,11 @@ namespace Nunam.AIWorker.Workers
                     {
                         logger.LogWarning(ex, "{Name} could not describe {Path} (attempt {Attempt} of {Max}); will retry",
                             settings.Name, job.Path, job.Attempts, _options.MaxAttempts);
-                        return Result(job, JobOutcome.Retry, usage: usage, emptyAttempts: empty);
+                        return Result(job, JobOutcome.Retry, usage: usage, emptyAttempts: empty, safety: verdict);
                     }
                     // The model kept failing on this image: embed the file without a description.
                     logger.LogError(ex, "Describe job {JobId} for {Path} failed", job.Id, job.Path);
-                    return Result(job, JobOutcome.Failed, ex.Message, queueEmbed: true, usage, empty);
+                    return Result(job, JobOutcome.Failed, ex.Message, queueEmbed: true, usage, empty, verdict);
                 }
                 finally
                 {
@@ -272,17 +367,18 @@ namespace Nunam.AIWorker.Workers
         }
 
         /// <summary>
-        /// The best-ranked available provider not yet tried on this job, busy or not, and whether or not
-        /// it takes overflow: the job is already claimed, and handing it back would only send it to the
-        /// provider that just failed.
+        /// The best-ranked available provider not yet tried on this job that may see it, busy or not,
+        /// and whether or not it takes overflow: the job is already claimed, and handing it back would
+        /// only send it to the provider that just failed.
         /// </summary>
-        private Provider? NextProvider(HashSet<Provider> tried)
+        private Provider? NextProvider(HashSet<Provider> tried, string path, ImageSafety? safety, SafetySource? source)
         {
             lock (_gate)
             {
                 var now = DateTimeOffset.UtcNow;
                 return _providers.Values
-                    .Where(p => !tried.Contains(p) && p.IsAvailable(now))
+                    .Where(p => !tried.Contains(p) && p.IsAvailable(now)
+                        && p.Settings.MaySee(safety, source) && p.PathRules.Allows(path))
                     .OrderBy(p => p.Settings.Priority)
                     .FirstOrDefault();
             }
@@ -323,13 +419,16 @@ namespace Nunam.AIWorker.Workers
         };
 
         private static WorkerJobResult Result(WorkerJob job, JobOutcome outcome, string? error = null, bool queueEmbed = false,
-            DescribeUsageReport? usage = null, List<DescribeUsageReport>? emptyAttempts = null) =>
+            DescribeUsageReport? usage = null, List<DescribeUsageReport>? emptyAttempts = null, SafetyVerdict? safety = null) =>
             new(job.Id, outcome, error is { Length: > 2000 } ? error[..2000] : error, null, null, queueEmbed, usage,
-                emptyAttempts is { Count: > 0 } ? emptyAttempts : null);
+                emptyAttempts is { Count: > 0 } ? emptyAttempts : null, safety);
 
         private sealed class Provider(WorkerDescribeProvider settings, ImageDescriber describer)
         {
             public WorkerDescribeProvider Settings { get; set; } = settings;
+
+            /// <summary>Fixed for this object: changed patterns make a new <see cref="Provider"/>.</summary>
+            public ProviderPathRules PathRules { get; } = settings.PathRules();
             public ImageDescriber Describer { get; } = describer;
             public int InFlight;
             public int Lanes { get; set; }

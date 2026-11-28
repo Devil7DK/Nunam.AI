@@ -38,6 +38,15 @@ namespace Nunam.AIWorker
         /// </summary>
         public int StaleJobMinutes { get; set; } = 30;
 
+        /// <summary>
+        /// Where the local safety classifier's model is kept, downloaded on first use if missing.
+        /// Relative to the program's folder; the image ships it in <c>models</c>.
+        /// </summary>
+        public string ModelFolder { get; set; } = "models";
+
+        /// <summary>Longest wait for the vision model's safety rating before the local classifier answers instead.</summary>
+        public int SafetyCheckTimeoutSeconds { get; set; } = 120;
+
         /// <summary>Claims per job before a job that keeps stopping the worker is failed.</summary>
         public int MaxAttempts { get; set; } = 3;
     }
