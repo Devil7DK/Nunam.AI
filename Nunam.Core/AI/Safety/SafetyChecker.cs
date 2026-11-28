@@ -18,8 +18,9 @@ namespace Nunam.Core.AI.Safety
         /// <summary>Whether this checker can give a vision rating, not only a local one.</summary>
         public bool HasVision => mode == SafetyCheckMode.Vision && vision is not null;
 
+        /// <param name="fallBack">Whether the local classifier answers when the vision model fails; without it, the failure is thrown.</param>
         /// <returns><c>null</c> when the mode is <see cref="SafetyCheckMode.Off"/>.</returns>
-        public async Task<SafetyVerdict?> CheckAsync(ReadOnlyMemory<byte> image, string mediaType, CancellationToken cancellationToken)
+        public async Task<SafetyVerdict?> CheckAsync(ReadOnlyMemory<byte> image, string mediaType, CancellationToken cancellationToken, bool fallBack = true)
         {
             if (mode == SafetyCheckMode.Off) return null;
             if (HasVision)
@@ -28,7 +29,7 @@ namespace Nunam.Core.AI.Safety
                 {
                     return await vision!.ClassifyAsync(image, mediaType, cancellationToken);
                 }
-                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested && fallBack)
                 {
                     logger.LogWarning(ex, "The vision safety check with {Model} failed; using the local classifier", vision!.Model);
                 }
