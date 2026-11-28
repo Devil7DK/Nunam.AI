@@ -19,7 +19,11 @@ builder.Services.AddSingleton(new WorkerServer(AgentHttp.Create(server, TimeSpan
 // Embeddings, backend chosen from the "AI" config section. Describe providers come from the API.
 builder.Services.AddNunamAI(builder.Configuration);
 
+builder.Services.AddSingleton<SafetyChecks>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SafetyChecks>());
+
 // Queue consumers.
+builder.Services.AddHostedService<ClassifyWorker>();
 builder.Services.AddHostedService<DescribeWorker>();
 builder.Services.AddHostedService<EmbedWorker>();
 

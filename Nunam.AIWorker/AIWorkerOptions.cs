@@ -44,6 +44,9 @@ namespace Nunam.AIWorker
         /// </summary>
         public string ModelFolder { get; set; } = "models";
 
+        /// <summary>Classify jobs rated at the same time; they share the GPU with describing.</summary>
+        public int ClassifyConcurrency { get; set; } = 2;
+
         /// <summary>Longest wait for the vision model's safety rating before the local classifier answers instead.</summary>
         public int SafetyCheckTimeoutSeconds { get; set; } = 120;
 

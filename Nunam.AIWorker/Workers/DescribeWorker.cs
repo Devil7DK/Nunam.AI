@@ -22,14 +22,12 @@ namespace Nunam.AIWorker.Workers
     /// the server keeps it from the providers that may not. The file's Embed job is queued with each
     /// result, so the vector includes what the model saw.
     /// </summary>
-    public class DescribeWorker(WorkerServer server, IOptions<AIWorkerOptions> options, ILogger<DescribeWorker> logger)
+    public class DescribeWorker(WorkerServer server, SafetyChecks safetyChecks, IOptions<AIWorkerOptions> options, ILogger<DescribeWorker> logger)
         : BackgroundService
     {
         private readonly AIWorkerOptions _options = options.Value;
         private readonly Lock _gate = new();
         private readonly Dictionary<Guid, Provider> _providers = [];
-        private WorkerSafetyCheck? _safetySettings;
-        private SafetyChecker? _safety;
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -68,10 +66,9 @@ namespace Nunam.AIWorker.Workers
             }
         }
 
-        /// <summary>Picks up providers added, changed, disabled or out of budget since the last look, and the safety check.</summary>
+        /// <summary>Picks up providers added, changed, disabled or out of budget since the last look.</summary>
         private async Task RefreshAsync(CancellationToken stoppingToken)
         {
-            await RefreshSafetyCheckAsync(stoppingToken);
 
             List<WorkerDescribeProvider> settings;
             try
@@ -124,41 +121,7 @@ namespace Nunam.AIWorker.Workers
             }
         }
 
-        private async Task RefreshSafetyCheckAsync(CancellationToken stoppingToken)
-        {
-            WorkerSafetyCheck settings;
-            try
-            {
-                settings = await server.SafetyCheckAsync(stoppingToken);
-            }
-            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
-            {
-                logger.LogWarning(ex, "Could not fetch the safety check settings; keeping the current ones");
-                return;
-            }
-            if (settings == _safetySettings) return;
-
-            VisionSafetyClassifier? vision = null;
-            if (settings is { Mode: SafetyCheckMode.Vision, VisionBaseUrl: { Length: > 0 } url, VisionModel: { Length: > 0 } model })
-            {
-                vision = new VisionSafetyClassifier(settings.VisionKind, url, model, TimeSpan.FromSeconds(_options.SafetyCheckTimeoutSeconds));
-            }
-            var folder = Path.Combine(AppContext.BaseDirectory, _options.ModelFolder);
-            var checker = new SafetyChecker(settings.Mode, vision, folder, logger);
-            lock (_gate)
-            {
-                // Not disposed: lanes may still be checking with it.
-                _safety = checker;
-                _safetySettings = settings;
-            }
-            logger.LogInformation("Safety check: {Mode}{Vision}", settings.Mode,
-                vision is null ? "" : $" with {vision.Model}, the local classifier when it fails");
-        }
-
-        private SafetyChecker? CurrentSafety()
-        {
-            lock (_gate) return _safety;
-        }
+        private SafetyChecker? CurrentSafety() => safetyChecks.Current;
 
         private async Task RunLaneAsync(Provider provider, int lane, CancellationToken stoppingToken)
         {
