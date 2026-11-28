@@ -77,8 +77,12 @@ namespace Nunam.Core.Agents
     /// The ratings the worker can give before describing: unrated images, or ones only the local
     /// classifier rated when a provider needs the vision model's rating, are claimable as well.
     /// </param>
+    /// <param name="Before">
+    /// For Describe: available providers ranked ahead of <paramref name="ProviderId"/>. Only a job none
+    /// of them may take is claimed, so a provider that isn't due yet still gets what they can't see.
+    /// </param>
     public record WorkerClaimRequest(IndexJobKind Kind, int BatchSize, int ContentCharLimit,
-        Guid? ProviderId = null, SafetyCheckMode SafetyCheck = SafetyCheckMode.Off);
+        Guid? ProviderId = null, SafetyCheckMode SafetyCheck = SafetyCheckMode.Off, Guid[]? Before = null);
 
     public record WorkerJob(
         Guid Id, int Attempts, string Path, string FileName, string? Extension,
