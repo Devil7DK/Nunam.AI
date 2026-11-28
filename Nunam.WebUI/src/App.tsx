@@ -10,6 +10,7 @@ import { MachinesPage } from '@/components/machines/MachinesPage';
 import { PreviewModal } from '@/components/PreviewModal';
 import { SearchBar } from '@/components/SearchBar';
 import { SearchResults } from '@/components/SearchResults';
+import { parseQuery } from '@/lib/searchSyntax';
 import { StatusLine } from '@/components/StatusLine';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { Button } from '@/components/ui/button';
@@ -144,7 +145,7 @@ export default function App() {
               No machines are shared with you yet, so there is nothing to search. Ask an admin or a machine's owner to share one.
             </p>
           )}
-          <SearchResults state={search} browsing={query === ''} onOpen={setOpen} />
+          <SearchResults state={search} browsing={parseQuery(query).text === ''} filtered={parseQuery(query).filters.length > 0} onOpen={setOpen} />
         </main>
       </div>
 

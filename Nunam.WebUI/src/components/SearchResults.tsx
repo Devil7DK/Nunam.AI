@@ -8,6 +8,8 @@ import type { SearchState } from '@/hooks/useSearch';
 interface Props {
   state: SearchState;
   browsing: boolean;
+  /** Filters were typed in the search box. */
+  filtered?: boolean;
   onOpen: (result: SearchResult) => void;
 }
 
@@ -28,7 +30,7 @@ function LoadingRows() {
   );
 }
 
-export function SearchResults({ state, browsing, onOpen }: Props) {
+export function SearchResults({ state, browsing, filtered = false, onOpen }: Props) {
   const { results, total, warning, loading, loadingMore, error, hasMore, loadMore } = state;
 
   if (loading && results.length === 0) return <LoadingRows />;
@@ -47,9 +49,9 @@ export function SearchResults({ state, browsing, onOpen }: Props) {
     return (
       <div className="flex flex-col items-center gap-2 py-16 text-center">
         <SearchX className="size-6 text-muted-foreground" />
-        <p className="font-medium">{browsing ? 'No files indexed yet' : 'No matching files'}</p>
+        <p className="font-medium">{browsing && !filtered ? 'No files indexed yet' : 'No matching files'}</p>
         <p className="max-w-md text-sm text-muted-foreground">
-          {browsing
+          {browsing && !filtered
             ? 'Files appear here once an indexer has scanned a watched folder.'
             : 'Try fewer words, another search mode, or clearing the filters.'}
         </p>

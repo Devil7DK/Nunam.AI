@@ -1,8 +1,24 @@
-import { useEffect, useRef } from 'react';
-import { Search, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CircleHelp, Search, X } from 'lucide-react';
 import type { SearchMode } from '@/api/nunam';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { parseQuery, removeFilter } from '@/lib/searchSyntax';
+
+const syntax: [string, string][] = [
+  ['path:/backups/phones/', 'path contains the text'],
+  ['path:*/WhatsApp/*.jpg', 'path wildcard: * any characters, ? one'],
+  ['path:~IMG_20(19|20)', 'path regular expression'],
+  ['name:IMG_*.jpg', 'file name; same three forms'],
+  ['rating:safe', 'safe, sensitive, explicit or unrated'],
+  ['type:image  ext:pdf,docx', 'file type or extensions'],
+  ['machine:home-desktop', 'machine name; * allowed'],
+  ['described:no  by:claude', 'with or without a description, or by model or provider'],
+  ['modified:2024  modified:>2024-03-01', 'year, month or day; >, <, a..b'],
+  ['size:>10mb  size:1mb..5mb', 'size; kb, mb, gb'],
+  ['-path:/WhatsApp/', 'a leading - excludes'],
+  ['path:"My Pictures"', 'quotes for spaces'],
+];
 
 const modes: { value: SearchMode; label: string; hint: string }[] = [
   { value: 'hybrid', label: 'Hybrid', hint: 'Words and meaning together' },
@@ -19,6 +35,8 @@ interface Props {
 
 export function SearchBar({ query, mode, onQueryChange, onModeChange }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const [help, setHelp] = useState(false);
+  const { filters } = parseQuery(query);
 
   // "/" jumps to the search box from anywhere, as on most search-centric sites.
   useEffect(() => {
@@ -34,47 +52,98 @@ export function SearchBar({ query, mode, onQueryChange, onModeChange }: Props) {
   }, []);
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <div className="relative flex-1">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          ref={input}
-          type="search"
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder={mode === 'semantic' ? 'Describe what you are looking for…' : 'Search files…'}
-          aria-label="Search"
-          autoFocus
-          className="h-10 pr-9 pl-9 text-base [&::-webkit-search-cancel-button]:hidden"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => {
-              onQueryChange('');
-              input.current?.focus();
-            }}
-            className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-            aria-label="Clear search"
-          >
-            <X className="size-4" />
-          </button>
-        )}
+    <div className="space-y-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            ref={input}
+            type="search"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder={mode === 'semantic' ? 'Describe what you are looking for…' : 'Search files…'}
+            aria-label="Search"
+            autoFocus
+            className="h-10 pr-16 pl-9 text-base [&::-webkit-search-cancel-button]:hidden"
+          />
+          <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-0.5">
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  onQueryChange('');
+                  input.current?.focus();
+                }}
+                className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setHelp((v) => !v)}
+              aria-expanded={help}
+              className="rounded p-0.5 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
+              aria-label="Search filters you can type"
+              title="Search filters you can type"
+            >
+              <CircleHelp className="size-4" />
+            </button>
+          </div>
+        </div>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          value={mode}
+          onValueChange={(value) => value && onModeChange(value as SearchMode)}
+          aria-label="Search mode"
+          className="shrink-0"
+        >
+          {modes.map((m) => (
+            <ToggleGroupItem key={m.value} value={m.value} title={m.hint} className="h-10 px-3">
+              {m.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </div>
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        value={mode}
-        onValueChange={(value) => value && onModeChange(value as SearchMode)}
-        aria-label="Search mode"
-        className="shrink-0"
-      >
-        {modes.map((m) => (
-          <ToggleGroupItem key={m.value} value={m.value} title={m.hint} className="h-10 px-3">
-            {m.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      {filters.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5" aria-label="Filters in the search">
+          {filters.map((f) => (
+            <li key={f.raw} className="flex items-center gap-1 rounded-md border bg-muted/50 py-0.5 pr-1 pl-2 font-mono text-xs">
+              <span className={f.negated ? 'text-destructive' : undefined}>{f.negated ? 'not ' : ''}{f.key}</span>
+              <span className="text-muted-foreground">{f.value}</span>
+              <button
+                type="button"
+                className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                aria-label={`Remove ${f.raw}`}
+                onClick={() => onQueryChange(removeFilter(query, f))}
+              >
+                <X className="size-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {help && (
+        <div className="rounded-md border bg-background p-3 text-sm shadow-sm">
+          <p className="mb-2 text-muted-foreground">
+            Type filters along with your words. Different filters must all match; the same one twice matches either.
+          </p>
+          <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[auto_1fr]">
+            {syntax.map(([example, meaning]) => (
+              <div key={example} className="contents">
+                <dt>
+                  <button type="button" className="font-mono text-xs hover:underline" onClick={() => onQueryChange(`${query} ${example.split('  ')[0]}`.trim())}>
+                    {example}
+                  </button>
+                </dt>
+                <dd className="text-xs text-muted-foreground">{meaning}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
     </div>
   );
 }
