@@ -30,7 +30,25 @@ A search runs two ways at once and merges the two rankings:
 - **Keywords** match file names and the words inside documents, OCR text and AI descriptions, with highlighted snippets.
 - **Meaning** compares the query's vector with each file's, so "when is the electricity bill due" finds a scanned bill, and "photo from a holiday" finds the photo, even when no word matches.
 
-Either can also be used alone, and results can be narrowed by type, machine, extension and date. If Ollama is unreachable, search falls back to keywords, and new files wait in the queue until it is back.
+Either can also be used alone, and results can be narrowed by type, machine, extension, date, AI description and image rating. If Ollama is unreachable, search falls back to keywords, and new files wait in the queue until it is back.
+
+### Filters in the search box
+
+Filters can be typed along with the words; the box shows each as a chip, and the **?** button lists them.
+
+| Type | Finds |
+|---|---|
+| `path:/backups/phones/` | files whose path contains the text (`\` and `/` both work) |
+| `path:*/WhatsApp/*.jpg` | path wildcard matching the whole path: `*` any characters, `?` one |
+| `path:~IMG_20(19\|20)` | path regular expression (Postgres syntax, case-insensitive) |
+| `name:IMG_*.jpg` | file name, in the same three forms |
+| `rating:sensitive` | images rated `safe`, `sensitive`, `explicit`, or `unrated` |
+| `type:image`, `ext:pdf,docx`, `machine:home-*` | type, extensions, machine name |
+| `described:no`, `by:claude` | files with or without an AI description, or described by a model or provider |
+| `modified:2024`, `modified:2024-03`, `modified:>2024-03-01`, `modified:2023..2024` | modified in a year, month or day, after or before one, or between two |
+| `size:>10mb`, `size:1mb..5mb` | size, in b, kb, mb, gb or tb |
+
+A leading `-` excludes (`-path:/WhatsApp/`), and quotes keep spaces in a value (`path:"My Pictures"`). Different filters must all match; the same filter twice matches either value. Filters alone, without words, list the matching files newest first. `beach rating:safe path:/Pictures/ -path:/WhatsApp/` finds beach photos rated safe under Pictures, outside WhatsApp folders.
 
 ## Who sees what
 
