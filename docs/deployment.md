@@ -141,6 +141,30 @@ openssl rand -base64 32   # put it in .env as NUNAM_SECRETS_KEY, then: docker co
 
 Keep that value: without it the stored keys can't be decrypted, and each provider's key has to be entered again. Only the AI worker receives the keys; the web UI shows whether one is stored, never the key. A cloud provider receives the preview of every file it describes, photos and scanned documents included.
 
+### Keeping private images local
+
+A cloud provider's abuse filters can close the account over a private photo, most of all one a classifier reads as a child, and anything sent leaves the house. Two settings per provider, under *Which files it may see*, keep such images on your own hardware:
+
+- **Images.** *Only images rated safe* (the cloud presets' default) lets the provider see an image only after the **safety check** rated it safe; *safe or sensitive* and *any rated image* loosen that. With *Only after the vision model rated them*, the built-in classifier's rating isn't enough.
+- **Only these files / Never these files.** Patterns, one a line, with the indexer's exclude rules: `*` or `?` match file names (`IMG_*.jpg`), anything else matches part of the path (`/backups/phones/`, `/WhatsApp/`).
+
+An image a provider may not see goes to the next provider that may, a backup-only one included, or waits in the queue. A provider that isn't due yet still takes the images the ones ahead of it may not see, so a local Ollama behind a cloud model describes the private ones.
+
+The **safety check** on the AI page rates each image the AI worker is about to give a limited provider:
+
+| Rating | Means |
+|---|---|
+| Explicit | Nudity or sexual content |
+| Sensitive | A person in swimwear or underwear, shirtless, bathing or partly dressed, or a child not fully dressed |
+| Safe | Anything else, clothed people included |
+
+- **A vision model** (recommended): a model on your own GPU, such as `gemma4:12b-it-qat` on Ollama, about half a second an image. *Test the vision model* rates a random image without storing the rating. When the model can't be reached, the built-in classifier rates instead, which a provider set to need the vision model's rating doesn't accept.
+- **The built-in classifier**: [AdamCodd/vit-base-nsfw-detector](https://huggingface.co/AdamCodd/vit-base-nsfw-detector) (Apache-2.0), 8-bit, on the worker's CPU at about 0.1 s an image. It only looks for nudity, not for people or children. The worker image ships it.
+
+Indexers can rate previews themselves before sending them (*Machines* → the machine → *Settings* → *Safety check*): `local` runs the built-in classifier on that machine (downloaded once, about 90 MB, to the service account's local app data), `vision` asks a model at the given address. A rated image needs no check from the AI worker, unless a provider wants the vision model's rating and the indexer used the classifier.
+
+Ratings show on each file and filter search (*Image rating*); the AI page counts them. No classifier is perfect: keep personal photo folders out of cloud providers with *Never these files* as well.
+
 ## Changing the embedding model or prefixes
 
 Stored vectors only match queries embedded the same way. After changing `AI_EMBEDDING_MODEL` to one with the same dimensions or the `AI__EmbeddingDocumentPrefix` / `AI__EmbeddingQueryPrefix` settings, re-embed everything:
