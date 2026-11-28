@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Nunam.Core.AI;
+using Nunam.Core.Entities;
 
 namespace Nunam.Core.Management
 {
@@ -25,6 +27,10 @@ namespace Nunam.Core.Management
         public int? MaxPreviewMb { get; init; }
         public bool? EnableOcr { get; init; }
         public string? OcrLanguage { get; init; }
+        public SafetyCheckMode? SafetyCheck { get; init; }
+        public AIProvider? SafetyVisionKind { get; init; }
+        public string? SafetyVisionUrl { get; init; }
+        public string? SafetyVisionModel { get; init; }
 
         /// <summary>Extension (<c>.pdf</c>) to the parsers to try for it, in order.</summary>
         public Dictionary<string, string[]>? Parsers { get; init; }
@@ -69,6 +75,20 @@ namespace Nunam.Core.Management
             if (OcrLanguage is not null && !OcrLanguagePattern().IsMatch(OcrLanguage))
             {
                 errors["ocrLanguage"] = ["Use Tesseract language codes joined with +, such as eng or eng+tam."];
+            }
+
+            if (SafetyVisionUrl is not null
+                && (!Uri.TryCreate(SafetyVisionUrl, UriKind.Absolute, out var visionUrl) || visionUrl.Scheme is not ("http" or "https")))
+            {
+                errors["safetyVisionUrl"] = ["Use an http:// or https:// address, such as http://192.168.1.20:11434."];
+            }
+            if (SafetyVisionModel is not null && SafetyVisionModel.Trim().Length is 0 or > 200)
+            {
+                errors["safetyVisionModel"] = ["Use 1 to 200 characters."];
+            }
+            if (SafetyCheck == SafetyCheckMode.Vision && (string.IsNullOrWhiteSpace(SafetyVisionUrl) || string.IsNullOrWhiteSpace(SafetyVisionModel)))
+            {
+                errors["safetyCheck"] = ["The vision check needs the model's address and name."];
             }
 
             if (Parsers is not null)
