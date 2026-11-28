@@ -80,11 +80,20 @@ namespace Nunam.Indexer.Management
             var vision = options is { SafetyCheck: SafetyCheckMode.Vision, SafetyVisionUrl: { Length: > 0 } url, SafetyVisionModel: { Length: > 0 } model }
                 ? new VisionSafetyClassifier(options.SafetyVisionKind, url, model, TimeSpan.FromSeconds(options.SafetyVisionTimeoutSeconds))
                 : null;
-            var folder = string.IsNullOrWhiteSpace(options.ModelFolder)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create) is { Length: > 0 } appData
-                    ? appData : Path.GetTempPath(), "Nunam", "models")
-                : options.ModelFolder;
-            return new SafetyChecker(options.SafetyCheck, vision, folder, logger);
+            return new SafetyChecker(options.SafetyCheck, vision, ModelFolder(options), logger);
+        }
+
+        /// <summary>
+        /// The configured folder, else systemd's <c>CacheDirectory</c>, else the account's local app data.
+        /// Only named here: it is created when the model is first downloaded, so a service account
+        /// whose home is read-only can still run with the check off.
+        /// </summary>
+        private static string ModelFolder(IndexerOptions options)
+        {
+            if (!string.IsNullOrWhiteSpace(options.ModelFolder)) return options.ModelFolder;
+            if (Environment.GetEnvironmentVariable("CACHE_DIRECTORY") is { Length: > 0 } cache) return Path.Combine(cache.Split(':')[0], "models");
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
+            return Path.Combine(appData.Length > 0 ? appData : Path.GetTempPath(), "Nunam", "models");
         }
 
         /// <summary>The service process handles Ctrl+C, SIGTERM and the service manager; this host only follows it.</summary>

@@ -84,7 +84,14 @@ namespace Nunam.Indexer.Management
             catch
             {
                 using var timeout = new CancellationTokenSource(StopTimeout);
-                await host.StopAsync(timeout.Token);
+                try
+                {
+                    await host.StopAsync(timeout.Token);
+                }
+                catch (Exception)
+                {
+                    // A host that failed partway can fail to stop too; the start failure is the one to report.
+                }
                 host.Dispose();
                 throw;
             }
