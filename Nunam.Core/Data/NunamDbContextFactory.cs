@@ -16,7 +16,9 @@ namespace Nunam.Core.Data
             var options = new DbContextOptionsBuilder<NunamDbContext>()
                 .UseNpgsql(
                     "Host=localhost;Port=5442;Database=nunam_dev;Username=postgres;Password=postgres",
-                    npg => npg.UseVector())
+                    // Migrations that build an index over every file run for minutes on a large index;
+                    // the 30 s default once failed an upgrade.
+                    npg => npg.UseVector().CommandTimeout(30 * 60))
                 .Options;
 
             return new NunamDbContext(options);
