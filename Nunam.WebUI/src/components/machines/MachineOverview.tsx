@@ -2,9 +2,9 @@ import { CircleAlert, CircleCheck } from 'lucide-react';
 import type { IndexerDetails, JobCount } from '@/api/nunam';
 import { formatDateTime, formatRelative } from '@/lib/format';
 
-const kinds: JobCount['kind'][] = ['parse', 'describe', 'embed'];
+const kinds: JobCount['kind'][] = ['parse', 'classify', 'describe', 'embed'];
 const statuses: JobCount['status'][] = ['pending', 'processing', 'done', 'failed'];
-const kindLabels = { parse: 'Parse', describe: 'Describe', embed: 'Embed' };
+const kindLabels = { parse: 'Parse', classify: 'Classify', describe: 'Describe', embed: 'Embed' };
 
 export function Heading({ children }: { children: React.ReactNode }) {
   return <h3 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{children}</h3>;

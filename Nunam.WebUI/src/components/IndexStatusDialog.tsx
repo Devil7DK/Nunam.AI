@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatDateTime, formatRelative } from '@/lib/format';
 
-const kinds: JobCount['kind'][] = ['parse', 'describe', 'embed'];
+const kinds: JobCount['kind'][] = ['parse', 'classify', 'describe', 'embed'];
 const statuses: JobCount['status'][] = ['pending', 'processing', 'done', 'failed'];
-const kindLabels = { parse: 'Parse', describe: 'Describe', embed: 'Embed' };
+const kindLabels = { parse: 'Parse', classify: 'Classify', describe: 'Describe', embed: 'Embed' };
 
 function Heading({ children }: { children: React.ReactNode }) {
   return <h3 className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{children}</h3>;

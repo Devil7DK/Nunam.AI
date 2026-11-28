@@ -82,7 +82,7 @@ export interface MachineSummary {
 }
 
 export interface JobCount {
-  kind: 'parse' | 'describe' | 'embed';
+  kind: 'parse' | 'classify' | 'describe' | 'embed';
   status: 'pending' | 'processing' | 'done' | 'failed';
   count: number;
 }
@@ -465,6 +465,7 @@ export interface AISettings {
   safetyCheck: SafetyCheckSettings;
   /** Images with a preview by rating; both null for unrated ones. */
   safety: { safety: ImageSafety | null; source: SafetySource | null; files: number }[];
+  classifyQueue: { pending: number; processing: number; done: number; failed: number };
 }
 
 export interface DescribeProviderInput {
@@ -526,3 +527,4 @@ export interface SafetyTestResult {
 
 export const updateSafetyCheck = (body: SafetyCheckInput) => send<SafetyCheckSettings>('PUT', '/api/ai/safety-check', body);
 export const testSafetyCheck = () => send<SafetyTestResult>('POST', '/api/ai/safety-check/test');
+export const backfillSafetyCheck = () => send<{ queued: number }>('POST', '/api/ai/safety-check/backfill');

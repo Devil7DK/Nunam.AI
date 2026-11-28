@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FlaskConical } from 'lucide-react';
 import {
   ApiError,
+  backfillSafetyCheck,
   testSafetyCheck,
   updateSafetyCheck,
   type AIProviderKind,
@@ -34,6 +35,7 @@ export function SafetyCheckSection({ settings, onSaved, onNavigate }: {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<SafetyTestResult | null>(null);
+  const [queueing, setQueueing] = useState(false);
 
   const set = (patch: Partial<SafetyCheckInput>) => setForm((f) => ({ ...f, ...patch }));
   const fieldError = (key: string) => errors[key]?.join(' ');
@@ -67,6 +69,20 @@ export function SafetyCheckSection({ settings, onSaved, onNavigate }: {
       setMessage(err instanceof Error ? err.message : 'The test failed.');
     } finally {
       setTesting(false);
+    }
+  };
+
+  const backfill = async () => {
+    setQueueing(true);
+    setMessage(null);
+    try {
+      const { queued } = await backfillSafetyCheck();
+      setMessage(queued === 0 ? 'Every image is rated or already queued.' : `Queued ${queued.toLocaleString()} images for rating.`);
+      onSaved();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not queue the images.');
+    } finally {
+      setQueueing(false);
     }
   };
 
@@ -161,6 +177,23 @@ export function SafetyCheckSection({ settings, onSaved, onNavigate }: {
           </tr>
         </tbody>
       </table>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          {settings.classifyQueue.pending.toLocaleString()} waiting to be rated · {settings.classifyQueue.processing.toLocaleString()} in progress
+          {settings.classifyQueue.failed > 0 && ` · ${settings.classifyQueue.failed.toLocaleString()} failed`}
+          . New images are rated before they are described; the ones indexed earlier go one at a time while anything waits to be described.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={backfill}
+          disabled={queueing || check.mode === 'off' || count(null) === 0}
+          title={check.mode === 'off' ? 'Turn the safety check on first' : undefined}
+        >
+          {queueing ? 'Queueing…' : 'Rate existing images'}
+        </Button>
+      </div>
     </div>
   );
 }
