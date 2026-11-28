@@ -74,8 +74,8 @@ namespace Nunam.API.Endpoints
 
         /// <summary>
         /// Queues a Classify job for every image with a preview and no rating that isn't already
-        /// queued for rating or describing. They wait behind new files, and run only while nothing
-        /// waits to be described.
+        /// queued for rating or describing. They wait behind new files, and go one at a time while
+        /// anything waits to be described.
         /// </summary>
         private static async Task<Results<Ok<SafetyBackfillResult>, ValidationProblem>> BackfillAsync(
             NunamDbContext db, CancellationToken cancellationToken)

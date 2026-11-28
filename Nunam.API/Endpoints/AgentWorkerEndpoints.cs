@@ -97,9 +97,9 @@ namespace Nunam.API.Endpoints
         }
 
         /// <summary>
-        /// Claims Classify jobs: those a Describe job waits on first, then the backfill of images
-        /// described before, only while no Describe job is waiting, so rating old images never holds
-        /// up describing new ones on a shared GPU.
+        /// Claims Classify jobs, those a Describe job waits on first. The backfill of images indexed
+        /// before goes one at a time while anything waits to be described, so it never holds up
+        /// describing on a shared GPU, yet still moves when the waiting jobs are ones no provider takes.
         /// </summary>
         private static Task<List<IndexJob>> ClaimClassifyAsync(NunamDbContext db, int batchSize, CancellationToken cancellationToken) =>
             db.IndexJobs
@@ -109,10 +109,10 @@ namespace Nunam.API.Endpoints
                     WHERE id IN (
                         SELECT id FROM index_jobs
                         WHERE kind = 'Classify' AND status = 'Pending'
-                          AND (follow_up IS NOT NULL
-                               OR NOT EXISTS (SELECT 1 FROM index_jobs d WHERE d.kind = 'Describe' AND d.status = 'Pending'))
                         ORDER BY follow_up IS NULL, created
-                        LIMIT {batchSize}
+                        LIMIT CASE WHEN EXISTS (SELECT 1 FROM index_jobs d WHERE d.kind = 'Describe' AND d.status = 'Pending')
+                                        AND NOT EXISTS (SELECT 1 FROM index_jobs c WHERE c.kind = 'Classify' AND c.status = 'Pending' AND c.follow_up IS NOT NULL)
+                                   THEN 1 ELSE {batchSize} END
                         FOR UPDATE SKIP LOCKED
                     )
                     RETURNING *
