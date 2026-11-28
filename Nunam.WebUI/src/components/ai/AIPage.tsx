@@ -10,6 +10,7 @@ import {
   type DescribeTestResult,
 } from '@/api/nunam';
 import { ProviderDialog } from '@/components/ai/ProviderDialog';
+import { SafetyCheckSection } from '@/components/ai/SafetyCheckSection';
 import { Button } from '@/components/ui/button';
 import { formatRelative } from '@/lib/format';
 
@@ -43,6 +44,10 @@ function Section({ title, action, children }: { title: string; action?: React.Re
       {children}
     </section>
   );
+}
+
+function Patterns({ list }: { list: string[] }) {
+  return <span className="font-mono text-xs" title={list.join('\n')}>{list.slice(0, 3).join(', ')}{list.length > 3 && ` +${list.length - 3}`}</span>;
 }
 
 function ProviderRow({ provider, settings, onEdit, onChanged }: {
@@ -110,6 +115,16 @@ function ProviderRow({ provider, settings, onEdit, onChanged }: {
             {provider.priority > Math.min(...settings.providers.map((p) => p.priority)) &&
               (provider.takesOverflow ? ' · backup and overflow' : ' · backup only')}
             {provider.prompt === settings.shortPrompt && ' · short prompt'}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {provider.maxSafety === null
+              ? 'Any image'
+              : provider.maxSafety === 'explicit'
+                ? 'Any rated image'
+                : `Images rated ${provider.maxSafety === 'safe' ? 'safe' : 'safe or sensitive'}`}
+            {provider.maxSafety !== null && provider.requireVisionCheck && ' by the vision model'}
+            {provider.includePatterns.length > 0 && <> · only <Patterns list={provider.includePatterns} /></>}
+            {provider.excludePatterns.length > 0 && <> · never <Patterns list={provider.excludePatterns} /></>}
           </p>
           <p className="text-sm text-muted-foreground">
             {provider.inputPricePerMillion === 0 && provider.outputPricePerMillion === 0
@@ -228,6 +243,10 @@ export function AIPage({ onNavigate }: { onNavigate: (path: string) => void }) {
             ))}
           </ul>
         )}
+      </Section>
+
+      <Section title="Safety check">
+        <SafetyCheckSection settings={settings} onSaved={() => load()} onNavigate={onNavigate} />
       </Section>
 
       {settings.describedBy.length > 0 && (

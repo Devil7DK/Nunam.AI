@@ -45,8 +45,9 @@ export default function App() {
       from: filters.from || undefined,
       to: filters.to || undefined,
       described: filters.described ? filters.described === 'with' : undefined,
+      safety: filters.safety || undefined,
     }),
-    [query, filters.mode, filters.type, filters.machine, ext, filters.from, filters.to, filters.described],
+    [query, filters.mode, filters.type, filters.machine, ext, filters.from, filters.to, filters.described, filters.safety],
   );
   const search = useSearch(params);
 
@@ -63,7 +64,7 @@ export default function App() {
     };
   }, []);
 
-  const activeFilters = [filters.type, filters.machine, filters.ext, filters.from, filters.to, filters.described].filter(Boolean).length;
+  const activeFilters = [filters.type, filters.machine, filters.ext, filters.from, filters.to, filters.described, filters.safety].filter(Boolean).length;
   const headerActions = (
     <>
       <Button variant="ghost" size="sm" onClick={() => navigate('/machines')} aria-current={route.page === 'machines' ? 'page' : undefined}>

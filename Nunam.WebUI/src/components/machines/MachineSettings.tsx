@@ -31,6 +31,17 @@ const fields: FieldDef[] = [
   { key: 'enableOcr', option: 'EnableOcr', label: 'Read text in images (OCR)', kind: 'bool' },
   { key: 'ocrLanguage', option: 'OcrLanguage', label: 'OCR languages', kind: 'text', hint: 'Such as eng or eng+tam; each needs its language data on the machine.' },
   { key: 'ocrEngine', option: 'OcrEngine', label: 'OCR engine', kind: 'select', choices: ['tesseract', 'none'], hint: 'Commands and plugins can only be chosen on the machine.' },
+  {
+    key: 'safetyCheck',
+    option: 'SafetyCheck',
+    label: 'Safety check',
+    kind: 'select',
+    choices: ['off', 'local', 'vision'],
+    hint: 'Rates each preview before it is sent, so cloud providers limited to safe images can take it without the AI worker checking it again. local runs the built-in nudity classifier (downloads about 90 MB once); vision asks the model below, with the classifier when it fails.',
+  },
+  { key: 'safetyVisionKind', option: 'SafetyVisionKind', label: 'Safety vision API', kind: 'select', choices: ['ollama', 'openAICompatible'] },
+  { key: 'safetyVisionUrl', option: 'SafetyVisionUrl', label: 'Safety vision address', kind: 'text', hint: 'A model on your own hardware, such as http://192.168.1.20:11434.' },
+  { key: 'safetyVisionModel', option: 'SafetyVisionModel', label: 'Safety vision model', kind: 'text', hint: 'Such as gemma4:12b-it-qat.' },
   { key: 'pdfRenderer', option: 'PdfRenderer', label: 'PDF renderer', kind: 'select', choices: ['pdfium', 'none'], hint: 'Renders scanned PDFs for their preview and OCR.' },
   {
     key: 'parsers',

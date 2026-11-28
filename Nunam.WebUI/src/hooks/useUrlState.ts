@@ -11,9 +11,12 @@ export interface Filters {
   to: string;
   /** AI description: any, with or without. */
   described: '' | 'with' | 'without';
+  /** Image rating: safe, sensitive, explicit or unrated. */
+  safety: '' | 'safe' | 'sensitive' | 'explicit' | 'unrated';
 }
 
-const defaults: Filters = { q: '', mode: 'hybrid', type: '', machine: '', ext: '', from: '', to: '', described: '' };
+const defaults: Filters = { q: '', mode: 'hybrid', type: '', machine: '', ext: '', from: '', to: '', described: '', safety: '' };
+const ratings: Filters['safety'][] = ['safe', 'sensitive', 'explicit', 'unrated'];
 const modes: SearchMode[] = ['hybrid', 'keyword', 'semantic'];
 const types: FileType[] = ['document', 'image', 'audio', 'video', 'other'];
 
@@ -21,6 +24,7 @@ function read(): Filters {
   const params = new URLSearchParams(window.location.search);
   const mode = params.get('mode') as SearchMode | null;
   const type = params.get('type') as FileType | null;
+  const safety = params.get('safety') as Filters['safety'] | null;
   return {
     q: params.get('q') ?? '',
     mode: mode && modes.includes(mode) ? mode : 'hybrid',
@@ -32,6 +36,7 @@ function read(): Filters {
     described: params.get('described') === 'with' || params.get('described') === 'without'
       ? (params.get('described') as 'with' | 'without')
       : '',
+    safety: safety && ratings.includes(safety) ? safety : '',
   };
 }
 

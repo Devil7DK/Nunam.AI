@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBytes, formatDateTime } from '@/lib/format';
+import { safetyLabels } from '@/lib/safety';
 
 const metadataLabels: Record<string, string> = {
   pages: 'Pages',
@@ -143,6 +144,15 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
                       <Row label="Modified">{formatDateTime(details.modifiedAt)}</Row>
                       <Row label="Created">{formatDateTime(details.createdAt)}</Row>
                       <Row label="Indexed">{formatDateTime(details.indexedAt)}</Row>
+                      {details.safety && (
+                        <Row label="Rating">
+                          {safetyLabels[details.safety]}
+                          <span className="text-muted-foreground">
+                            {details.safetySource === 'vision' ? ', by the vision model' : ', by the built-in classifier'}
+                            {details.safetyScore != null && ` (nudity ${Math.round(details.safetyScore * 100)}%)`}
+                          </span>
+                        </Row>
+                      )}
                       {Object.entries(details.metadata ?? {})
                         .filter(([key]) => key !== 'latitude' && key !== 'longitude')
                         .map(([key, value]) => (

@@ -11,6 +11,8 @@ export interface SearchParams {
   to?: string;
   /** Only files with (true) or without (false) an AI description. */
   described?: boolean;
+  /** Comma-separated ratings (safe, sensitive, explicit, unrated). */
+  safety?: string;
   limit?: number;
   offset?: number;
 }
@@ -31,6 +33,7 @@ export interface SearchResult {
   hasPreview: boolean;
   score: number | null;
   similarity: number | null;
+  safety: ImageSafety | null;
 }
 
 export interface SearchResponse {
@@ -62,6 +65,9 @@ export interface FileDetails {
   contentTruncated: boolean;
   hasPreview: boolean;
   hasEmbedding: boolean;
+  safety: ImageSafety | null;
+  safetySource: SafetySource | null;
+  safetyScore: number | null;
 }
 
 export interface MachineSummary {
@@ -313,6 +319,10 @@ export interface RemoteIndexerSettings {
   parsers?: Record<string, string[]> | null;
   ocrEngine?: string | null;
   pdfRenderer?: string | null;
+  safetyCheck?: SafetyCheckMode | null;
+  safetyVisionKind?: AIProviderKind | null;
+  safetyVisionUrl?: string | null;
+  safetyVisionModel?: string | null;
 }
 
 export interface IndexerSettingsInfo {
@@ -396,6 +406,9 @@ export const getEnrollment = (id: string, signal?: AbortSignal) =>
 export const deleteMachine = (machineId: string) => send('DELETE', `/api/machines/${machineId}`);
 
 export type AIProviderKind = 'ollama' | 'openAICompatible';
+export type ImageSafety = 'safe' | 'sensitive' | 'explicit';
+export type SafetySource = 'local' | 'vision';
+export type SafetyCheckMode = 'off' | 'local' | 'vision';
 export type BudgetPeriod = 'total' | 'monthly';
 
 export interface DescribeProvider {
@@ -424,6 +437,20 @@ export interface DescribeProvider {
   lastError: string | null;
   lastErrorAt: string | null;
   status: 'ok' | 'disabled' | 'budget' | 'error';
+  includePatterns: string[];
+  excludePatterns: string[];
+  /** The most private rating it may see; null for any image, rated or not. */
+  maxSafety: ImageSafety | null;
+  requireVisionCheck: boolean;
+}
+
+export interface SafetyCheckSettings {
+  mode: SafetyCheckMode;
+  visionKind: AIProviderKind;
+  visionBaseUrl: string | null;
+  visionModel: string | null;
+  visionPrompt: string;
+  localModel: string;
 }
 
 export interface AISettings {
@@ -435,6 +462,9 @@ export interface AISettings {
   providers: DescribeProvider[];
   queue: { pending: number; processing: number; done: number; failed: number };
   describedBy: { model: string | null; provider: string | null; files: number }[];
+  safetyCheck: SafetyCheckSettings;
+  /** Images with a preview by rating; both null for unrated ones. */
+  safety: { safety: ImageSafety | null; source: SafetySource | null; files: number }[];
 }
 
 export interface DescribeProviderInput {
@@ -455,6 +485,10 @@ export interface DescribeProviderInput {
   outputPricePerMillion: number;
   budgetUsd: number | null;
   budgetPeriod: BudgetPeriod;
+  includePatterns: string[];
+  excludePatterns: string[];
+  maxSafety: ImageSafety | null;
+  requireVisionCheck: boolean;
 }
 
 export interface DescribeTestResult {
@@ -474,3 +508,21 @@ export const updateDescribeProvider = (id: string, body: DescribeProviderInput) 
   send<DescribeProvider>('PUT', `/api/ai/providers/${id}`, body);
 export const deleteDescribeProvider = (id: string) => send('DELETE', `/api/ai/providers/${id}`);
 export const testDescribeProvider = (id: string) => send<DescribeTestResult>('POST', `/api/ai/providers/${id}/test`);
+
+export interface SafetyCheckInput {
+  mode: SafetyCheckMode;
+  visionKind: AIProviderKind;
+  visionBaseUrl: string | null;
+  visionModel: string | null;
+}
+
+export interface SafetyTestResult {
+  fileName: string;
+  path: string;
+  safety: ImageSafety | null;
+  error: string | null;
+  seconds: number;
+}
+
+export const updateSafetyCheck = (body: SafetyCheckInput) => send<SafetyCheckSettings>('PUT', '/api/ai/safety-check', body);
+export const testSafetyCheck = () => send<SafetyTestResult>('POST', '/api/ai/safety-check/test');

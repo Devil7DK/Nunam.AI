@@ -33,7 +33,7 @@ function Label({ children, htmlFor }: { children: React.ReactNode; htmlFor?: str
 }
 
 export function FilterPanel({ filters, machines, onChange }: Props) {
-  const active = filters.type || filters.machine || filters.ext || filters.from || filters.to || filters.described;
+  const active = filters.type || filters.machine || filters.ext || filters.from || filters.to || filters.described || filters.safety;
 
   return (
     <div className="flex flex-col gap-5">
@@ -126,12 +126,31 @@ export function FilterPanel({ filters, machines, onChange }: Props) {
         </Select>
       </div>
 
+      <div>
+        <Label htmlFor="filter-safety">Image rating</Label>
+        <Select
+          value={filters.safety || ANY_DESCRIPTION}
+          onValueChange={(value) => onChange({ safety: value === ANY_DESCRIPTION ? '' : (value as Filters['safety']) })}
+        >
+          <SelectTrigger id="filter-safety" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ANY_DESCRIPTION}>Any</SelectItem>
+            <SelectItem value="safe">Safe</SelectItem>
+            <SelectItem value="sensitive">Sensitive</SelectItem>
+            <SelectItem value="explicit">Explicit</SelectItem>
+            <SelectItem value="unrated">Not rated yet</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       {active && (
         <Button
           variant="ghost"
           size="sm"
           className="self-start text-muted-foreground"
-          onClick={() => onChange({ type: '', machine: '', ext: '', from: '', to: '', described: '' })}
+          onClick={() => onChange({ type: '', machine: '', ext: '', from: '', to: '', described: '', safety: '' })}
         >
           Clear filters
         </Button>
