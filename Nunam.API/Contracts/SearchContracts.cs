@@ -21,10 +21,13 @@ namespace Nunam.API.Contracts
         DateOnly? To,
         bool? Described,
         int? Limit,
-        int? Offset);
+        int? Offset,
+        string? Safety = null);
 
     /// <summary>A <see cref="SearchRequest"/> with its enum fields parsed.</summary>
-    public record ParsedSearch(SearchRequest Request, SearchMode Mode, FileType? Type);
+    /// <param name="Safety">Ratings to keep; <c>null</c> for any.</param>
+    /// <param name="Unrated">With <paramref name="Safety"/>, also images not rated yet.</param>
+    public record ParsedSearch(SearchRequest Request, SearchMode Mode, FileType? Type, ImageSafety[]? Safety = null, bool Unrated = false);
 
     public static class SearchRequestParser
     {
@@ -72,7 +75,21 @@ namespace Nunam.API.Contracts
                 errors["from"] = ["'from' must not be after 'to'."];
             }
 
-            return new ParsedSearch(request, mode, type);
+            ImageSafety[]? safety = null;
+            var unrated = false;
+            if (!string.IsNullOrWhiteSpace(request.Safety))
+            {
+                var ratings = new List<ImageSafety>();
+                foreach (var name in request.Safety.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (name.Equals("unrated", StringComparison.OrdinalIgnoreCase)) unrated = true;
+                    else if (EnumNames.TryParse<ImageSafety>(name, out var rating)) ratings.Add(rating);
+                    else errors["safety"] = [$"Unknown rating '{name}'. Use {Names<ImageSafety>()} or unrated."];
+                }
+                safety = [.. ratings.Distinct()];
+            }
+
+            return new ParsedSearch(request, mode, type, safety, unrated);
         }
 
         private static string Names<T>() where T : struct, Enum =>
@@ -104,5 +121,6 @@ namespace Nunam.API.Contracts
         string? DescriptionModel,
         bool HasPreview,
         double? Score,
-        double? Similarity);
+        double? Similarity,
+        ImageSafety? Safety);
 }

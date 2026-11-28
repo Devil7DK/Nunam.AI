@@ -8,6 +8,7 @@ using Nunam.Core.AI;
 using Nunam.Core.Data;
 using Nunam.Core.Entities;
 using Nunam.Core.Jobs;
+using Npgsql;
 using Pgvector;
 
 namespace Nunam.API.Endpoints
@@ -23,6 +24,7 @@ namespace Nunam.API.Endpoints
             worker.MapPost("/jobs/recover", RecoverAsync);
             worker.MapGet("/describe-providers", DescribeProvidersAsync);
             worker.MapPost("/describe-providers/{id:guid}/status", ProviderStatusAsync);
+            worker.MapGet("/safety-check", SafetyCheckAsync);
             return app;
         }
 
@@ -39,7 +41,19 @@ namespace Nunam.API.Endpoints
 
             var describe = request.Kind == IndexJobKind.Describe;
             var contentLimit = Math.Clamp(request.ContentCharLimit, 0, 100_000);
-            var jobs = await new JobQueue(db).ClaimAsync(request.Kind, Math.Clamp(request.BatchSize, 1, 256), cancellationToken: cancellationToken);
+            List<IndexJob> jobs;
+            if (describe && request.ProviderId is { } providerId)
+            {
+                var wanted = request.Before is { } ids ? [providerId, .. ids] : new[] { providerId };
+                var providers = await db.DescribeProviders.Where(p => wanted.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken);
+                if (!providers.TryGetValue(providerId, out var provider)) return TypedResults.Ok(new List<WorkerJob>());
+                var before = (request.Before ?? []).Where(providers.ContainsKey).Select(id => providers[id]).ToList();
+                jobs = await ClaimDescribeForAsync(db, provider, before, request.SafetyCheck, cancellationToken);
+            }
+            else
+            {
+                jobs = await new JobQueue(db).ClaimAsync(request.Kind, Math.Clamp(request.BatchSize, 1, 256), cancellationToken: cancellationToken);
+            }
 
             var claimed = new List<WorkerJob>(jobs.Count);
             var missing = new List<Guid>();
@@ -54,6 +68,8 @@ namespace Nunam.API.Endpoints
                         f.Description,
                         Content = describe || f.Content == null ? null : f.Content.Substring(0, contentLimit),
                         PreviewImage = describe ? f.PreviewImage : null,
+                        f.Safety,
+                        f.SafetySource,
                     })
                     .FirstOrDefaultAsync(cancellationToken);
                 if (file is null)
@@ -62,7 +78,7 @@ namespace Nunam.API.Endpoints
                     continue;
                 }
                 claimed.Add(new WorkerJob(job.Id, job.Attempts, job.Path, file.FileName, file.Extension,
-                    file.Description, file.Content, file.PreviewImage));
+                    file.Description, file.Content, file.PreviewImage, file.Safety, file.SafetySource));
             }
 
             if (missing.Count > 0)
@@ -74,6 +90,89 @@ namespace Nunam.API.Endpoints
                         .SetProperty(x => x.LastModified, DateTimeOffset.UtcNow), CancellationToken.None);
             }
             return TypedResults.Ok(claimed);
+        }
+
+        /// <summary>
+        /// Claims the oldest Describe job this provider may take: its file matches the provider's
+        /// patterns, and its rating is within the provider's limit, or the worker can rate it first.
+        /// With <paramref name="before"/>, only a job none of those providers may take, so a provider
+        /// waiting its turn still gets the images the ones ahead of it must not see. A job whose file
+        /// is gone is claimable by anyone, so it gets failed.
+        /// </summary>
+        private static Task<List<IndexJob>> ClaimDescribeForAsync(
+            NunamDbContext db, DescribeProvider provider, IReadOnlyList<DescribeProvider> before, SafetyCheckMode safetyCheck,
+            CancellationToken cancellationToken)
+        {
+            var parameters = new List<NpgsqlParameter>
+            {
+                new("can_check", safetyCheck != SafetyCheckMode.Off),
+                new("can_check_vision", safetyCheck == SafetyCheckMode.Vision),
+            };
+            var condition = MayTake(provider, "p0", parameters);
+            for (var i = 0; i < before.Count; i++)
+            {
+                condition += $" AND NOT {MayTake(before[i], $"p{i + 1}", parameters)}";
+            }
+
+            // Only parameter names are spliced in; every value is a parameter.
+            var sql = $"""
+                    UPDATE index_jobs
+                    SET status = 'Processing', last_modified = now(), attempts = attempts + 1
+                    WHERE id IN (
+                        SELECT j.id FROM index_jobs j
+                        LEFT JOIN files f ON f.machine_id = j.machine_id AND f.path = j.path
+                        WHERE j.kind = 'Describe' AND j.status = 'Pending'
+                          AND (f.id IS NULL OR ({condition}))
+                        ORDER BY j.created
+                        LIMIT 1
+                        FOR UPDATE OF j SKIP LOCKED
+                    )
+                    RETURNING *
+                    """;
+            return db.IndexJobs.FromSqlRaw(sql, [.. parameters]).ToListAsync(cancellationToken);
+        }
+
+        /// <summary>
+        /// SQL that is true for a job (<c>j</c>, its file <c>f</c>) the provider may take, by its
+        /// patterns (<see cref="ProviderPathRules"/>) and safety limit, with its values added to
+        /// <paramref name="parameters"/> under <paramref name="prefix"/>.
+        /// </summary>
+        private static string MayTake(DescribeProvider provider, string prefix, List<NpgsqlParameter> parameters)
+        {
+            string[] Like(IEnumerable<string> patterns, bool glob) =>
+                [.. patterns.Where(p => !string.IsNullOrWhiteSpace(p) && ProviderPathRules.IsGlob(p) == glob).Select(ProviderPathRules.ToLike)];
+            string Add(string name, object value)
+            {
+                parameters.Add(new NpgsqlParameter($"{prefix}_{name}", value));
+                return $"@{prefix}_{name}";
+            }
+
+            var conditions = new List<string>();
+            if (Like(provider.ExcludePatterns, glob: false) is { Length: > 0 } excludePath)
+            {
+                conditions.Add($@"NOT EXISTS (SELECT 1 FROM unnest({Add("exclude_path", excludePath)}::text[]) p WHERE replace(j.path, '', '/') ILIKE p)");
+            }
+            if (Like(provider.ExcludePatterns, glob: true) is { Length: > 0 } excludeName)
+            {
+                conditions.Add($"NOT EXISTS (SELECT 1 FROM unnest({Add("exclude_name", excludeName)}::text[]) p WHERE f.file_name ILIKE p)");
+            }
+            var includePath = Like(provider.IncludePatterns, glob: false);
+            var includeName = Like(provider.IncludePatterns, glob: true);
+            if (includePath.Length + includeName.Length > 0)
+            {
+                conditions.Add($@"(EXISTS (SELECT 1 FROM unnest({Add("include_path", includePath)}::text[]) p WHERE replace(j.path, '', '/') ILIKE p)
+                    OR EXISTS (SELECT 1 FROM unnest({Add("include_name", includeName)}::text[]) p WHERE f.file_name ILIKE p))");
+            }
+            if (provider.MaxSafety is { } max)
+            {
+                string[] allowed = [.. Enum.GetValues<ImageSafety>().Where(s => s <= max).Select(s => s.ToString())];
+                // Unrated images, or ones the local classifier rated when this provider wants the vision
+                // model's rating, are claimable when the worker can rate them first.
+                conditions.Add(provider.RequireVisionCheck
+                    ? $"((f.safety = ANY({Add("allowed", allowed)}::text[]) AND f.safety_source = 'Vision') OR (@can_check AND f.safety IS NULL) OR (@can_check_vision AND f.safety_source IS DISTINCT FROM 'Vision'))"
+                    : $"(f.safety = ANY({Add("allowed", allowed)}::text[]) OR (@can_check AND f.safety IS NULL))");
+            }
+            return conditions.Count == 0 ? "TRUE" : "(" + string.Join(" AND ", conditions) + ")";
         }
 
         /// <summary>
@@ -145,6 +244,18 @@ namespace Nunam.API.Endpoints
                         break;
                 }
 
+                if (result.Safety is { } verdict && job.Kind == IndexJobKind.Describe)
+                {
+                    var rated = await db.Files.AsTracking()
+                        .FirstOrDefaultAsync(f => f.MachineId == job.MachineId && f.Path == job.Path, cancellationToken);
+                    if (rated is not null)
+                    {
+                        rated.Safety = verdict.Safety;
+                        rated.SafetySource = verdict.Source;
+                        rated.SafetyScore = verdict.Score;
+                    }
+                }
+
                 if (result.QueueEmbed && job.Kind == IndexJobKind.Describe) queue.Enqueue(job.MachineId, job.Path, IndexJobKind.Embed);
             }
 
@@ -189,9 +300,16 @@ namespace Nunam.API.Endpoints
                 }
                 usable.Add(new WorkerDescribeProvider(p.Id, p.Name, p.Kind, p.BaseUrl, apiKey, p.Model, p.Prompt,
                     p.MaxOutputTokens, p.DisableReasoning, p.Priority, p.Concurrency, p.TakesOverflow,
-                    p.InputPricePerMillion, p.OutputPricePerMillion, remaining));
+                    p.InputPricePerMillion, p.OutputPricePerMillion, remaining,
+                    p.IncludePatterns, p.ExcludePatterns, p.MaxSafety, p.RequireVisionCheck));
             }
             return usable;
+        }
+
+        private static async Task<WorkerSafetyCheck> SafetyCheckAsync(NunamDbContext db, CancellationToken cancellationToken)
+        {
+            var settings = await db.SafetyCheckSettings.FirstOrDefaultAsync(cancellationToken) ?? new SafetyCheckSettings();
+            return new WorkerSafetyCheck(settings.Mode, settings.VisionKind, settings.VisionBaseUrl, settings.VisionModel);
         }
 
         private static async Task<Results<NoContent, NotFound>> ProviderStatusAsync(

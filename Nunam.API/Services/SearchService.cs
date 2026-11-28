@@ -33,7 +33,7 @@ namespace Nunam.API.Services
         /// <param name="machineIds">Machines whose files may be returned; <c>null</c> for all.</param>
         public async Task<SearchResponse> SearchAsync(ParsedSearch search, Guid[]? machineIds, CancellationToken cancellationToken)
         {
-            var (request, mode, type) = search;
+            var (request, mode, type, _, _) = search;
             var query = request.Q?.Trim() ?? string.Empty;
             var limit = Math.Clamp(request.Limit ?? 20, 1, _options.MaxLimit);
             var offset = Math.Max(request.Offset ?? 0, 0);
@@ -53,7 +53,7 @@ namespace Nunam.API.Services
             var useKeyword = query.Length > 0 && mode != SearchMode.Semantic;
             var useSemantic = embedding is not null;
 
-            var parameters = FilterParameters(request, type, machineIds);
+            var parameters = FilterParameters(request, type, machineIds, search.Safety, search.Unrated);
             parameters.AddRange(
             [
                 new NpgsqlParameter("q", NpgsqlDbType.Text) { Value = query },
@@ -98,7 +98,8 @@ namespace Nunam.API.Services
                 r.Id, r.FileName, r.Path, r.Machine, Enum.Parse<FileType>(r.FileType), r.Extension, r.SizeBytes,
                 r.FileModifiedAt, r.Snippet is null ? null : Whitespace().Replace(r.Snippet, " ").Trim(), r.Description, r.DescriptionModel, r.HasPreview,
                 r.Score is null ? null : Math.Round(r.Score.Value, 4),
-                r.Similarity is null ? null : Math.Round(r.Similarity.Value, 4))).ToList();
+                r.Similarity is null ? null : Math.Round(r.Similarity.Value, 4),
+                r.Safety is null ? null : Enum.Parse<ImageSafety>(r.Safety))).ToList();
 
             return new SearchResponse((int)(rows.FirstOrDefault()?.Total ?? 0), mode, useSemantic, warning, results);
         }
@@ -122,7 +123,8 @@ namespace Nunam.API.Services
         [GeneratedRegex(@"\s+")]
         private static partial Regex Whitespace();
 
-        private static List<NpgsqlParameter> FilterParameters(SearchRequest request, FileType? type, Guid[]? machineIds)
+        private static List<NpgsqlParameter> FilterParameters(SearchRequest request, FileType? type, Guid[]? machineIds,
+            ImageSafety[]? safety, bool unrated)
         {
             var extensions = request.Ext?
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -148,6 +150,11 @@ namespace Nunam.API.Services
                     Value = request.To is { } to ? ToUtc(to.AddDays(1)) : DBNull.Value,
                 },
                 new NpgsqlParameter("described", NpgsqlDbType.Boolean) { Value = (object?)request.Described ?? DBNull.Value },
+                new NpgsqlParameter("safety", NpgsqlDbType.Array | NpgsqlDbType.Text)
+                {
+                    Value = safety is null ? DBNull.Value : safety.Select(s => s.ToString()).ToArray(),
+                },
+                new NpgsqlParameter("unrated", NpgsqlDbType.Boolean) { Value = unrated },
             ];
         }
 
@@ -166,11 +173,13 @@ namespace Nunam.API.Services
                   AND (@from IS NULL OR f.file_modified_at >= @from)
                   AND (@to IS NULL OR f.file_modified_at < @to)
                   AND (@described IS NULL OR (f.description IS NOT NULL) = @described)
+                  AND (@safety IS NULL OR f.safety = ANY(@safety)
+                      OR (@unrated AND f.safety IS NULL AND f.preview_image IS NOT NULL))
             """;
 
         private const string ResultColumns = """
                 f.id, f.file_name, f.path, m.name AS machine, f.file_type, f.extension, f.size_bytes,
-                f.file_modified_at, f.description, f.description_model, f.preview_image IS NOT NULL AS has_preview,
+                f.file_modified_at, f.description, f.description_model, f.preview_image IS NOT NULL AS has_preview, f.safety,
                 p.score, p.similarity, p.total
             """;
 
@@ -270,6 +279,7 @@ namespace Nunam.API.Services
             public string? Description { get; set; }
             public string? DescriptionModel { get; set; }
             public bool HasPreview { get; set; }
+            public string? Safety { get; set; }
             public double? Score { get; set; }
             public double? Similarity { get; set; }
             public long Total { get; set; }

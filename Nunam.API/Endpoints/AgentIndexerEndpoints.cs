@@ -351,6 +351,8 @@ namespace Nunam.API.Endpoints
             // Postgres text rejects NUL.
             var content = string.IsNullOrWhiteSpace(parsed.Content) ? null : Truncate(parsed.Content.Replace("\0", string.Empty), MaxContentChars);
             var followUp = FollowUpFor(file, parsed.FileName, content, parsed);
+            var samePreview = file.PreviewImage is not null && parsed.PreviewImage is not null
+                && file.PreviewImage.AsSpan().SequenceEqual(parsed.PreviewImage);
 
             file.FileName = parsed.FileName;
             file.Extension = parsed.Extension;
@@ -362,6 +364,20 @@ namespace Nunam.API.Endpoints
             file.Content = content;
             file.Metadata = string.IsNullOrWhiteSpace(parsed.Metadata) ? null : MetadataJson.WithoutNul(parsed.Metadata);
             file.PreviewImage = parsed.PreviewImage;
+            // A rating belongs to the preview it was given for; an unchanged preview keeps its own,
+            // which may have come from a better check than this indexer's.
+            if (parsed.Safety is { } verdict && !(samePreview && file.SafetySource == SafetySource.Vision && verdict.Source == SafetySource.Local))
+            {
+                file.Safety = verdict.Safety;
+                file.SafetySource = verdict.Source;
+                file.SafetyScore = verdict.Score;
+            }
+            else if (!samePreview)
+            {
+                file.Safety = null;
+                file.SafetySource = null;
+                file.SafetyScore = null;
+            }
             if (!parsed.NeedsDescribe)
             {
                 file.Description = null; // nothing will be described any more; drop a stale one

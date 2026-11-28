@@ -39,6 +39,9 @@ namespace Nunam.API.Endpoints
                     ContentLength = f.Content == null ? 0 : f.Content.Length,
                     HasPreview = f.PreviewImage != null,
                     HasEmbedding = f.Embedding != null,
+                    f.Safety,
+                    f.SafetySource,
+                    f.SafetyScore,
                 })
                 .FirstOrDefaultAsync(cancellationToken);
 
@@ -50,7 +53,7 @@ namespace Nunam.API.Endpoints
                 file.DescriptionModel, file.DescriptionProvider, file.DescribedAt,
                 file.Metadata is null ? null : JsonDocument.Parse(file.Metadata).RootElement.Clone(),
                 file.Content, file.ContentLength, file.ContentLength > MaxContentChars,
-                file.HasPreview, file.HasEmbedding));
+                file.HasPreview, file.HasEmbedding, file.Safety, file.SafetySource, file.SafetyScore));
         }
 
         private static async Task<IResult> GetPreviewAsync(

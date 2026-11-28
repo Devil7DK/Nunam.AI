@@ -23,7 +23,10 @@ namespace Nunam.API.Contracts
         int ContentLength,
         bool ContentTruncated,
         bool HasPreview,
-        bool HasEmbedding);
+        bool HasEmbedding,
+        ImageSafety? Safety,
+        SafetySource? SafetySource,
+        float? SafetyScore);
 
     public record MachineSummary(
         Guid Id,

@@ -6,6 +6,7 @@ using Nunam.API.Auth;
 using Nunam.API.Contracts;
 using Nunam.API.Services;
 using Nunam.Core.AI;
+using Nunam.Core.AI.Safety;
 using Nunam.Core.Data;
 using Nunam.Core.Entities;
 using Nunam.Core.Files;
@@ -23,6 +24,8 @@ namespace Nunam.API.Endpoints
             ai.MapPut("/providers/{id:guid}", UpdateAsync);
             ai.MapDelete("/providers/{id:guid}", DeleteAsync);
             ai.MapPost("/providers/{id:guid}/test", TestAsync);
+            ai.MapPut("/safety-check", UpdateSafetyCheckAsync);
+            ai.MapPost("/safety-check/test", TestSafetyCheckAsync);
             return app;
         }
 
@@ -44,6 +47,13 @@ namespace Nunam.API.Endpoints
                 .Select(g => new DescribedByCount(g.Key.DescriptionModel, g.Key.DescriptionProvider, g.Count()))
                 .ToListAsync(cancellationToken);
 
+            var safety = await db.Files
+                .Where(f => f.PreviewImage != null)
+                .GroupBy(f => new { f.Safety, f.SafetySource })
+                .Select(g => new SafetyCount(g.Key.Safety, g.Key.SafetySource, g.Count()))
+                .ToListAsync(cancellationToken);
+            var check = await db.SafetyCheckSettings.FirstOrDefaultAsync(cancellationToken) ?? new SafetyCheckSettings();
+
             var options = ai.Value;
             return new AISettings(
                 new EmbeddingSettings(options.Provider, options.BaseUrl, options.EmbeddingModel, options.EmbeddingDimensions),
@@ -51,7 +61,77 @@ namespace Nunam.API.Endpoints
                 [.. providers.Select(p => Summarize(p, spend.GetValueOrDefault(p.Id)))],
                 new DescribeQueue(jobs.GetValueOrDefault(IndexJobStatus.Pending), jobs.GetValueOrDefault(IndexJobStatus.Processing),
                     jobs.GetValueOrDefault(IndexJobStatus.Done), jobs.GetValueOrDefault(IndexJobStatus.Failed)),
-                [.. describedBy.OrderByDescending(d => d.Files)]);
+                [.. describedBy.OrderByDescending(d => d.Files)],
+                new SafetyCheckInfo(check.Mode, check.VisionKind, check.VisionBaseUrl, check.VisionModel,
+                    VisionSafetyClassifier.Prompt, LocalSafetyClassifier.ModelName),
+                [.. safety.OrderBy(c => c.Safety is null).ThenBy(c => c.Safety).ThenBy(c => c.Source)]);
+        }
+
+        private static async Task<Results<Ok<SafetyCheckInfo>, ValidationProblem>> UpdateSafetyCheckAsync(
+            SafetyCheckRequest request, NunamDbContext db, CancellationToken cancellationToken)
+        {
+            var errors = new Dictionary<string, string[]>();
+            if (!EnumNames.TryParse<SafetyCheckMode>(request.Mode, out var mode)) errors["mode"] = ["Use off, local or vision."];
+            if (!EnumNames.TryParse<AIProvider>(request.VisionKind, out var kind)) errors["visionKind"] = ["Use ollama or openAICompatible."];
+            var url = request.VisionBaseUrl?.Trim();
+            var model = request.VisionModel?.Trim();
+            if (!string.IsNullOrEmpty(url) && (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) || parsed.Scheme is not ("http" or "https")))
+            {
+                errors["visionBaseUrl"] = ["Use an http or https address."];
+            }
+            if (model is { Length: > 200 }) errors["visionModel"] = ["Use at most 200 characters."];
+            if (mode == SafetyCheckMode.Vision && (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(model)))
+            {
+                errors["mode"] = ["The vision check needs the model's address and name."];
+            }
+            if (errors.Count > 0) return TypedResults.ValidationProblem(errors);
+
+            var settings = await db.SafetyCheckSettings.AsTracking().FirstOrDefaultAsync(cancellationToken);
+            if (settings is null)
+            {
+                settings = new SafetyCheckSettings();
+                db.SafetyCheckSettings.Add(settings);
+            }
+            settings.Mode = mode;
+            settings.VisionKind = kind;
+            settings.VisionBaseUrl = string.IsNullOrEmpty(url) ? null : url;
+            settings.VisionModel = string.IsNullOrEmpty(model) ? null : model;
+            await db.SaveChangesAsync(cancellationToken);
+            return TypedResults.Ok(new SafetyCheckInfo(settings.Mode, settings.VisionKind, settings.VisionBaseUrl, settings.VisionModel,
+                VisionSafetyClassifier.Prompt, LocalSafetyClassifier.ModelName));
+        }
+
+        /// <summary>Rates a random indexed image with the saved vision model, without storing the rating.</summary>
+        private static async Task<Results<Ok<SafetyTestResult>, ValidationProblem>> TestSafetyCheckAsync(
+            NunamDbContext db, CancellationToken cancellationToken)
+        {
+            var settings = await db.SafetyCheckSettings.FirstOrDefaultAsync(cancellationToken);
+            if (settings is not { VisionBaseUrl: { } url, VisionModel: { } model })
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["visionModel"] = ["Save the vision model's address and name first."] });
+            }
+            var sample = await db.Files
+                .Where(f => f.PreviewImage != null)
+                .OrderBy(_ => EF.Functions.Random())
+                .Select(f => new { f.FileName, f.Path, f.Extension, f.PreviewImage })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (sample is null)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["visionModel"] = ["No indexed file has a preview to rate yet."] });
+            }
+
+            var watch = Stopwatch.StartNew();
+            using var vision = new VisionSafetyClassifier(settings.VisionKind, url, model, TimeSpan.FromSeconds(90));
+            try
+            {
+                var verdict = await vision.ClassifyAsync(sample.PreviewImage!,
+                    MediaTypes.Detect(sample.PreviewImage!, sample.Extension ?? Path.GetExtension(sample.FileName)), cancellationToken);
+                return TypedResults.Ok(new SafetyTestResult(sample.FileName, sample.Path, verdict.Safety, null, watch.Elapsed.TotalSeconds));
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                return TypedResults.Ok(new SafetyTestResult(sample.FileName, sample.Path, null, ex.Message, watch.Elapsed.TotalSeconds));
+            }
         }
 
         private static DescribeProviderSummary Summarize(DescribeProvider p, ProviderSpend? spend)
@@ -65,7 +145,8 @@ namespace Nunam.API.Endpoints
                 p.MaxOutputTokens, p.DisableReasoning, p.Priority, p.Concurrency, p.TakesOverflow, p.Enabled,
                 p.InputPricePerMillion, p.OutputPricePerMillion, p.BudgetUsd, p.BudgetPeriod,
                 spend?.ThisPeriod ?? 0, spend?.Total ?? 0, spend?.RequestsToday ?? 0, spend?.FailuresToday ?? 0,
-                p.LastUsedAt, p.LastError, p.LastErrorAt, status);
+                p.LastUsedAt, p.LastError, p.LastErrorAt, status,
+                p.IncludePatterns, p.ExcludePatterns, p.MaxSafety, p.RequireVisionCheck);
         }
 
         private static async Task<Results<Created<DescribeProviderSummary>, ValidationProblem>> CreateAsync(
@@ -110,15 +191,35 @@ namespace Nunam.API.Endpoints
             var provider = await db.DescribeProviders.AsTracking().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
             if (provider is null) return TypedResults.NotFound();
 
-            var sample = await db.Files
-                .Where(f => f.PreviewImage != null)
-                .OrderBy(_ => EF.Functions.Random())
-                .Select(f => new { f.FileName, f.Path, f.Extension, f.PreviewImage })
-                .FirstOrDefaultAsync(cancellationToken);
-            if (sample is null)
+            // Only an image the provider may see: a test must not send what the queue would keep from it.
+            var candidates = db.Files.Where(f => f.PreviewImage != null);
+            if (provider.MaxSafety is { } max)
             {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["provider"] = ["No indexed file has a preview to describe yet."] });
+                // Listed rather than compared: the ratings are stored as names.
+                ImageSafety?[] allowed = [.. Enum.GetValues<ImageSafety>().Where(s => s <= max).Select(s => (ImageSafety?)s)];
+                candidates = candidates.Where(f => allowed.Contains(f.Safety)
+                    && (!provider.RequireVisionCheck || f.SafetySource == SafetySource.Vision));
             }
+            var rules = new ProviderPathRules(provider.IncludePatterns, provider.ExcludePatterns);
+            var picks = await candidates
+                .OrderBy(_ => EF.Functions.Random())
+                .Take(200)
+                .Select(f => new { f.FileName, f.Path, f.Extension })
+                .ToListAsync(cancellationToken);
+            var pick = picks.FirstOrDefault(f => rules.Allows(f.Path));
+            if (pick is null)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["provider"] = [provider.MaxSafety is null && rules.IsEmpty
+                        ? "No indexed file has a preview to describe yet."
+                        : "No indexed image this provider may see was found: it needs one that matches its patterns and is rated within its limit."],
+                });
+            }
+            var sample = await db.Files
+                .Where(f => f.Path == pick.Path && f.FileName == pick.FileName)
+                .Select(f => new { f.FileName, f.Path, f.Extension, f.PreviewImage })
+                .FirstAsync(cancellationToken);
 
             string? apiKey = null;
             if (provider.ApiKeyProtected is { } stored && (apiKey = secrets.Unprotect(stored)) is null)
@@ -192,8 +293,24 @@ namespace Nunam.API.Endpoints
                 errors["apiKey"] = ["Use at most 1000 characters."];
             }
 
+            string[] Clean(string[]? patterns) => [.. (patterns ?? []).Select(p => p.Trim()).Where(p => p.Length > 0).Distinct()];
+            var include = Clean(request.IncludePatterns);
+            var exclude = Clean(request.ExcludePatterns);
+            if (include.Length > 100 || include.Any(p => p.Length > 260 || p.Any(char.IsControl))) errors["includePatterns"] = ["Use at most 100 patterns of up to 260 characters."];
+            if (exclude.Length > 100 || exclude.Any(p => p.Length > 260 || p.Any(char.IsControl))) errors["excludePatterns"] = ["Use at most 100 patterns of up to 260 characters."];
+            ImageSafety? maxSafety = null;
+            if (!string.IsNullOrWhiteSpace(request.MaxSafety))
+            {
+                if (EnumNames.TryParse<ImageSafety>(request.MaxSafety, out var parsedSafety)) maxSafety = parsedSafety;
+                else errors["maxSafety"] = ["Use safe, sensitive, explicit, or nothing for any image."];
+            }
+
             if (errors.Count > 0) return errors;
 
+            provider.IncludePatterns = include;
+            provider.ExcludePatterns = exclude;
+            provider.MaxSafety = maxSafety;
+            provider.RequireVisionCheck = maxSafety is not null && request.RequireVisionCheck;
             provider.Name = name;
             provider.Kind = kind;
             provider.BaseUrl = baseUrl;
