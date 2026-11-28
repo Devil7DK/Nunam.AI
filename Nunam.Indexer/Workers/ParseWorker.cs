@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Nunam.Core.Agents;
+using Nunam.Core.AI.Safety;
+using Nunam.Core.Files;
 using Nunam.Core.Entities;
 using Nunam.Core.Jobs;
 using Nunam.Indexer.Abstractions;
@@ -24,6 +26,7 @@ namespace Nunam.Indexer.Workers
         ProviderRegistry providers,
         IndexScope scope,
         IndexerControl control,
+        SafetyChecker safety,
         IOptions<IndexerOptions> options,
         ILogger<ParseWorker> logger) : PollingWorker(logger)
     {
@@ -155,6 +158,8 @@ namespace Nunam.Indexer.Workers
             stage.Stage = IndexJobStage.Parse;
             var (outcome, parserName) = await ParseAsync(providers, info, (FileKind)fileType, cancellationToken);
 
+            var verdict = outcome.PreviewImage is { } preview ? await CheckSafetyAsync(job.Path, info.Extension, preview, cancellationToken) : null;
+
             stage.Stage = IndexJobStage.Upsert;
             var content = CleanContent(outcome.Content);
             var file = new ParsedFile(
@@ -162,12 +167,27 @@ namespace Nunam.Indexer.Workers
                 content,
                 outcome.Metadata is { Count: > 0 } metadata ? JsonSerializer.Serialize(metadata, MetadataOptions) : null,
                 outcome.PreviewImage,
-                outcome.NeedsDescribe);
+                outcome.NeedsDescribe,
+                verdict);
 
             _logger.LogInformation(
                 "Parsed {Path} with {Parser} (type={Type}, content={ContentLen} chars, preview={HasPreview})",
                 job.Path, parserName, fileType, outcome.Content?.Length ?? 0, outcome.PreviewImage is not null);
             return new ParseResult(JobOutcome.Done, stage.Stage, null, file);
+        }
+
+        /// <summary>A failed check leaves the file unrated, for the AI worker to rate, rather than failing it.</summary>
+        private async Task<SafetyVerdict?> CheckSafetyAsync(string path, string extension, byte[] preview, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await safety.CheckAsync(preview, MediaTypes.Detect(preview, extension), cancellationToken);
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Could not rate the preview of {Path}; the AI worker will", path);
+                return null;
+            }
         }
 
         /// <summary>

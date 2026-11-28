@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Options;
+using Nunam.Core.AI.Safety;
+using Nunam.Core.Entities;
 using Nunam.Core.Management;
 using Nunam.Indexer.Indexing;
 using Nunam.Indexer.Abstractions;
@@ -43,6 +46,9 @@ namespace Nunam.Indexer.Management
             builder.Services.AddSingleton<PathFilter>();
             builder.Services.AddSingleton<FileTree>();
             builder.Services.AddSingleton<IndexScope>();
+            builder.Services.AddSingleton(sp => CreateSafetyChecker(
+                sp.GetRequiredService<IOptions<IndexerOptions>>().Value,
+                sp.GetRequiredService<ILoggerFactory>().CreateLogger("Nunam.Indexer.Safety")));
 
             // Built-in parsers are offered in this order when no parser list is configured for an extension.
             builder.Services.AddSingleton<FileTypeDetector>();
@@ -67,6 +73,18 @@ namespace Nunam.Indexer.Management
             builder.Services.AddHostedService<ParseWorker>();
 
             return builder.Build();
+        }
+
+        private static SafetyChecker CreateSafetyChecker(IndexerOptions options, ILogger logger)
+        {
+            var vision = options is { SafetyCheck: SafetyCheckMode.Vision, SafetyVisionUrl: { Length: > 0 } url, SafetyVisionModel: { Length: > 0 } model }
+                ? new VisionSafetyClassifier(options.SafetyVisionKind, url, model, TimeSpan.FromSeconds(options.SafetyVisionTimeoutSeconds))
+                : null;
+            var folder = string.IsNullOrWhiteSpace(options.ModelFolder)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create) is { Length: > 0 } appData
+                    ? appData : Path.GetTempPath(), "Nunam", "models")
+                : options.ModelFolder;
+            return new SafetyChecker(options.SafetyCheck, vision, folder, logger);
         }
 
         /// <summary>The service process handles Ctrl+C, SIGTERM and the service manager; this host only follows it.</summary>

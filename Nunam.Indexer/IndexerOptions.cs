@@ -1,4 +1,7 @@
-﻿namespace Nunam.Indexer
+﻿using Nunam.Core.AI;
+using Nunam.Core.Entities;
+
+namespace Nunam.Indexer
 {
     /// <summary>
     /// Configuration for the file-indexing host: which machine this is, which paths to crawl,
@@ -50,6 +53,22 @@
 
         /// <summary>A single file's parse is abandoned (job failed) after this long.</summary>
         public int ParseTimeoutSeconds { get; set; } = 300;
+
+        /// <summary>
+        /// Rate each preview before it is sent, so cloud describe providers limited by rating can take
+        /// the file without the AI worker checking it again. Off leaves it to the AI worker.
+        /// </summary>
+        public SafetyCheckMode SafetyCheck { get; set; } = SafetyCheckMode.Off;
+
+        public AIProvider SafetyVisionKind { get; set; } = AIProvider.Ollama;
+
+        /// <summary>The vision model's server, for <see cref="SafetyCheckMode.Vision"/>: one on your own hardware.</summary>
+        public string? SafetyVisionUrl { get; set; }
+        public string? SafetyVisionModel { get; set; }
+        public int SafetyVisionTimeoutSeconds { get; set; } = 120;
+
+        /// <summary>Where the local classifier's model (about 90 MB) is downloaded to on first use; empty for the user's local app data.</summary>
+        public string? ModelFolder { get; set; }
 
         /// <summary>Run OCR on images and on PDFs that have no text layer.</summary>
         public bool EnableOcr { get; set; } = true;
