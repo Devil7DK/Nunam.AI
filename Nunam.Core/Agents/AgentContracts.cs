@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Nunam.Core.AI;
+using Nunam.Core.AI.Safety;
 using Nunam.Core.Entities;
 using Nunam.Core.Management;
 
@@ -50,10 +51,11 @@ namespace Nunam.Core.Agents
 
     /// <param name="Metadata">JSON object, or null.</param>
     /// <param name="NeedsDescribe">Whether the vision model should describe <paramref name="PreviewImage"/>.</param>
+    /// <param name="Safety">The preview's rating, when the indexer checks them.</param>
     public record ParsedFile(
         string FileName, string Extension, long SizeBytes, FileType FileType,
         DateTimeOffset CreatedAt, DateTimeOffset ModifiedAt,
-        string? Content, string? Metadata, byte[]? PreviewImage, bool NeedsDescribe);
+        string? Content, string? Metadata, byte[]? PreviewImage, bool NeedsDescribe, SafetyVerdict? Safety = null);
 
     public record PendingCommand(Guid Id, IndexerCommandKind Kind, string RequestedBy);
 
@@ -70,17 +72,25 @@ namespace Nunam.Core.Agents
     public record LogRecord(DateTimeOffset At, LogLevel Level, string Category, string Message, string? Exception);
 
     /// <param name="ContentCharLimit">Content is cut to this many characters before it is sent.</param>
-    public record WorkerClaimRequest(IndexJobKind Kind, int BatchSize, int ContentCharLimit);
+    /// <param name="ProviderId">For Describe: only jobs this provider may take, by its patterns and safety limit.</param>
+    /// <param name="SafetyCheck">
+    /// The ratings the worker can give before describing: unrated images, or ones only the local
+    /// classifier rated when a provider needs the vision model's rating, are claimable as well.
+    /// </param>
+    public record WorkerClaimRequest(IndexJobKind Kind, int BatchSize, int ContentCharLimit,
+        Guid? ProviderId = null, SafetyCheckMode SafetyCheck = SafetyCheckMode.Off);
 
     public record WorkerJob(
         Guid Id, int Attempts, string Path, string FileName, string? Extension,
-        string? Description, string? Content, byte[]? PreviewImage);
+        string? Description, string? Content, byte[]? PreviewImage,
+        ImageSafety? Safety = null, SafetySource? SafetySource = null);
 
     /// <param name="QueueEmbed">Queue the file's Embed job, which a Describe job does once it is settled.</param>
     /// <param name="Usage">For a Describe job the worker sent to a provider: which one, and what it was billed.</param>
     /// <param name="EmptyAttempts">Providers that answered this job with nothing before <paramref name="Usage"/>'s took it over.</param>
+    /// <param name="Safety">A rating the worker gave the preview while handling the job, whatever the outcome.</param>
     public record WorkerJobResult(Guid Id, JobOutcome Outcome, string? Error, string? Description, float[]? Embedding, bool QueueEmbed,
-        DescribeUsageReport? Usage = null, IReadOnlyList<DescribeUsageReport>? EmptyAttempts = null);
+        DescribeUsageReport? Usage = null, IReadOnlyList<DescribeUsageReport>? EmptyAttempts = null, SafetyVerdict? Safety = null);
 
     public record DescribeUsageReport(Guid ProviderId, long InputTokens, long OutputTokens);
 
@@ -89,10 +99,29 @@ namespace Nunam.Core.Agents
     public record WorkerDescribeProvider(
         Guid Id, string Name, AIProvider Kind, string BaseUrl, string? ApiKey, string Model, string? Prompt,
         int MaxOutputTokens, bool DisableReasoning, int Priority, int Concurrency, bool TakesOverflow,
-        decimal InputPricePerMillion, decimal OutputPricePerMillion, decimal? BudgetRemainingUsd);
+        decimal InputPricePerMillion, decimal OutputPricePerMillion, decimal? BudgetRemainingUsd,
+        string[]? IncludePatterns = null, string[]? ExcludePatterns = null, ImageSafety? MaxSafety = null, bool RequireVisionCheck = false)
+    {
+        /// <summary>Whether the settings match apart from the remaining budget; arrays compared by content.</summary>
+        public bool SameSettingsAs(WorkerDescribeProvider other) =>
+            this with { BudgetRemainingUsd = null, IncludePatterns = null, ExcludePatterns = null }
+                == other with { BudgetRemainingUsd = null, IncludePatterns = null, ExcludePatterns = null }
+            && (IncludePatterns ?? []).SequenceEqual(other.IncludePatterns ?? [])
+            && (ExcludePatterns ?? []).SequenceEqual(other.ExcludePatterns ?? []);
+
+        public ProviderPathRules PathRules() => new(IncludePatterns ?? [], ExcludePatterns ?? []);
+
+        /// <summary>Whether this provider may see an image with this rating, judged by the given check.</summary>
+        public bool MaySee(ImageSafety? safety, SafetySource? source) =>
+            MaxSafety is not { } max
+            || (safety is { } s && s <= max && (!RequireVisionCheck || source == Entities.SafetySource.Vision));
+    }
 
     /// <summary>A provider's latest failure as the worker saw it; <c>null</c> once it works again.</summary>
     public record DescribeProviderStatus(string? Error);
+
+    /// <summary>How the AI worker rates images before describing them.</summary>
+    public record WorkerSafetyCheck(SafetyCheckMode Mode, AIProvider VisionKind, string? VisionBaseUrl, string? VisionModel);
 
     public record WorkerRecoverRequest(IndexJobKind Kind, int StaleMinutes, int MaxAttempts);
 }

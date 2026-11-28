@@ -1,7 +1,4 @@
-using System.ClientModel;
 using Microsoft.Extensions.AI;
-using OllamaSharp;
-using OpenAI;
 
 namespace Nunam.Core.AI
 {
@@ -27,15 +24,7 @@ namespace Nunam.Core.AI
             _prompt = string.IsNullOrWhiteSpace(prompt) ? DescribePrompts.Default : prompt;
             _maxOutputTokens = maxOutputTokens;
             _disableReasoning = disableReasoning;
-            _client = kind switch
-            {
-                AIProvider.OpenAICompatible => new OpenAIClient(
-                    // Local OpenAI-compatible servers ignore the key, but the SDK requires one.
-                    new ApiKeyCredential(string.IsNullOrWhiteSpace(apiKey) ? "not-needed" : apiKey),
-                    new OpenAIClientOptions { Endpoint = new Uri(baseUrl), NetworkTimeout = timeout })
-                    .GetChatClient(model).AsIChatClient(),
-                _ => new OllamaApiClient(new HttpClient { BaseAddress = new Uri(baseUrl), Timeout = timeout }, model),
-            };
+            _client = VisionClients.Create(kind, baseUrl, apiKey, model, timeout);
         }
 
         public async Task<DescribeOutcome> DescribeAsync(ReadOnlyMemory<byte> image, string mediaType, CancellationToken cancellationToken)

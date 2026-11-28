@@ -25,6 +25,13 @@ namespace Nunam.Core.Entities
         public string? DescriptionModel { get; set; }
         public string? DescriptionProvider { get; set; }
         public DateTimeOffset? DescribedAt { get; set; }
+
+        /// <summary>The preview's rating; <c>null</c> until a check has looked at it.</summary>
+        public ImageSafety? Safety { get; set; }
+        public SafetySource? SafetySource { get; set; }
+
+        /// <summary>The local classifier's nudity probability, 0 to 1.</summary>
+        public float? SafetyScore { get; set; }
         public string? Metadata { get; set; }
 
         public byte[]? PreviewImage { get; set; }

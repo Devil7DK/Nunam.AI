@@ -35,6 +35,21 @@ namespace Nunam.Core.Entities
 
         public bool Enabled { get; set; } = true;
 
+        /// <summary>Only files matching one of these, when any are set. Same rules as an indexer's exclude patterns.</summary>
+        public string[] IncludePatterns { get; set; } = [];
+
+        /// <summary>Never files matching one of these.</summary>
+        public string[] ExcludePatterns { get; set; } = [];
+
+        /// <summary>The most private rating this provider may see; <c>null</c> for any image, rated or not.</summary>
+        public ImageSafety? MaxSafety { get; set; }
+
+        /// <summary>
+        /// With <see cref="MaxSafety"/>, only images the vision model rated: the local classifier
+        /// doesn't look for people or children.
+        /// </summary>
+        public bool RequireVisionCheck { get; set; }
+
         /// <summary>US dollars per million tokens, for the spend that budgets count; 0 for a local model.</summary>
         public decimal InputPricePerMillion { get; set; }
         public decimal OutputPricePerMillion { get; set; }

@@ -9,6 +9,7 @@ namespace Nunam.Core.Data
         public DbSet<IndexedFile> Files => Set<IndexedFile>();
         public DbSet<DescribeProvider> DescribeProviders => Set<DescribeProvider>();
         public DbSet<DescribeUsage> DescribeUsage => Set<DescribeUsage>();
+        public DbSet<SafetyCheckSettings> SafetyCheckSettings => Set<SafetyCheckSettings>();
         public DbSet<IndexJob> IndexJobs => Set<IndexJob>();
         public DbSet<User> Users => Set<User>();
         public DbSet<UserSession> UserSessions => Set<UserSession>();
@@ -56,6 +57,8 @@ namespace Nunam.Core.Data
                     .HasOperators("vector_cosine_ops");
 
                 e.Property(f => f.FileType).HasConversion<string>();
+                e.Property(f => f.Safety).HasConversion<string>();
+                e.Property(f => f.SafetySource).HasConversion<string>();
                 e.Property(f => f.Metadata).HasColumnType("jsonb");
                 e.Property(f => f.Embedding).HasColumnType("vector(1024)");
 
@@ -73,6 +76,13 @@ namespace Nunam.Core.Data
                 e.Property(p => p.InputPricePerMillion).HasPrecision(12, 4);
                 e.Property(p => p.OutputPricePerMillion).HasPrecision(12, 4);
                 e.Property(p => p.BudgetUsd).HasPrecision(12, 4);
+                e.Property(p => p.MaxSafety).HasConversion<string>();
+            });
+
+            model.Entity<SafetyCheckSettings>(e =>
+            {
+                e.Property(s => s.Mode).HasConversion<string>();
+                e.Property(s => s.VisionKind).HasConversion<string>();
             });
 
             model.Entity<DescribeUsage>(e =>

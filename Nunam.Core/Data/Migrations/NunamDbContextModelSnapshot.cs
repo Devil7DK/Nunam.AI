@@ -68,6 +68,16 @@ namespace Nunam.Core.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.PrimitiveCollection<string[]>("ExcludePatterns")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("exclude_patterns");
+
+                    b.PrimitiveCollection<string[]>("IncludePatterns")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("include_patterns");
+
                     b.Property<decimal>("InputPricePerMillion")
                         .HasPrecision(12, 4)
                         .HasColumnType("numeric(12,4)")
@@ -98,6 +108,10 @@ namespace Nunam.Core.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("max_output_tokens");
 
+                    b.Property<string>("MaxSafety")
+                        .HasColumnType("text")
+                        .HasColumnName("max_safety");
+
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasColumnType("text")
@@ -120,6 +134,10 @@ namespace Nunam.Core.Data.Migrations
                     b.Property<string>("Prompt")
                         .HasColumnType("text")
                         .HasColumnName("prompt");
+
+                    b.Property<bool>("RequireVisionCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("require_vision_check");
 
                     b.Property<bool>("TakesOverflow")
                         .HasColumnType("boolean")
@@ -316,6 +334,18 @@ namespace Nunam.Core.Data.Migrations
                     b.Property<byte[]>("PreviewImage")
                         .HasColumnType("bytea")
                         .HasColumnName("preview_image");
+
+                    b.Property<string>("Safety")
+                        .HasColumnType("text")
+                        .HasColumnName("safety");
+
+                    b.Property<float?>("SafetyScore")
+                        .HasColumnType("real")
+                        .HasColumnName("safety_score");
+
+                    b.Property<string>("SafetySource")
+                        .HasColumnType("text")
+                        .HasColumnName("safety_source");
 
                     b.Property<long?>("SizeBytes")
                         .HasColumnType("bigint")
@@ -700,6 +730,45 @@ namespace Nunam.Core.Data.Migrations
                         .HasDatabaseName("ix_machine_enrollments_machine_id");
 
                     b.ToTable("machine_enrollments", (string)null);
+                });
+
+            modelBuilder.Entity("Nunam.Core.Entities.SafetyCheckSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_modified");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("mode");
+
+                    b.Property<string>("VisionBaseUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("vision_base_url");
+
+                    b.Property<string>("VisionKind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("vision_kind");
+
+                    b.Property<string>("VisionModel")
+                        .HasColumnType("text")
+                        .HasColumnName("vision_model");
+
+                    b.HasKey("Id")
+                        .HasName("pk_safety_check_settings");
+
+                    b.ToTable("safety_check_settings", (string)null);
                 });
 
             modelBuilder.Entity("Nunam.Core.Entities.User", b =>
