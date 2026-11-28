@@ -8,5 +8,6 @@ namespace Nunam.Core.Entities
         Describe = 3,
         Embed = 4,
         Upsert = 5,
+        Classify = 6,
     }
 }

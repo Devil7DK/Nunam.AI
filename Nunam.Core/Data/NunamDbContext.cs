@@ -100,6 +100,7 @@ namespace Nunam.Core.Data
                 e.Property(j => j.Kind).HasConversion<string>();
                 e.Property(j => j.Status).HasConversion<string>();
                 e.Property(j => j.Stage).HasConversion<string>();
+                e.Property(j => j.FollowUp).HasConversion<string>();
 
                 e.HasOne(j => j.Machine)
                     .WithMany(m => m.Jobs)

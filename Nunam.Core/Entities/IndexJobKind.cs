@@ -5,5 +5,8 @@ namespace Nunam.Core.Entities
         Parse = 0,
         Describe = 1,
         Embed = 2,
+
+        /// <summary>Rates an image's preview with the safety check, so describe providers limited by rating can take it.</summary>
+        Classify = 3,
     }
 }

@@ -209,6 +209,10 @@ namespace Nunam.Core.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("error");
 
+                    b.Property<string>("FollowUp")
+                        .HasColumnType("text")
+                        .HasColumnName("follow_up");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasColumnType("text")

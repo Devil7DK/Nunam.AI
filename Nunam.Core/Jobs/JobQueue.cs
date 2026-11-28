@@ -98,8 +98,8 @@ namespace Nunam.Core.Jobs
         }
 
         /// <summary>Adds a job of the given kind for a file. Saved with the caller's next <c>SaveChanges</c>.</summary>
-        public void Enqueue(Guid machineId, string path, IndexJobKind kind) =>
-            db.IndexJobs.Add(new IndexJob { MachineId = machineId, Path = path, Kind = kind });
+        public void Enqueue(Guid machineId, string path, IndexJobKind kind, IndexJobKind? followUp = null) =>
+            db.IndexJobs.Add(new IndexJob { MachineId = machineId, Path = path, Kind = kind, FollowUp = followUp });
 
         /// <summary>
         /// Enqueues a <see cref="IndexJobKind.Parse"/> job for the given file path unless a
