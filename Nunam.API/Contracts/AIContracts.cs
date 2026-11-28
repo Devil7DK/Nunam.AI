@@ -8,7 +8,7 @@ namespace Nunam.API.Contracts
     public record AISettings(
         EmbeddingSettings Embedding, bool SecretsConfigured, string DefaultPrompt, string ShortPrompt,
         List<DescribeProviderSummary> Providers, DescribeQueue Queue, List<DescribedByCount> DescribedBy,
-        SafetyCheckInfo SafetyCheck, List<SafetyCount> Safety);
+        SafetyCheckInfo SafetyCheck, List<SafetyCount> Safety, DescribeQueue ClassifyQueue);
 
     /// <param name="VisionPrompt">What the vision model is asked.</param>
     public record SafetyCheckInfo(SafetyCheckMode Mode, AIProvider VisionKind, string? VisionBaseUrl, string? VisionModel,
@@ -16,6 +16,9 @@ namespace Nunam.API.Contracts
 
     /// <summary>Images with a preview, by rating and the check that gave it; both <c>null</c> for unrated ones.</summary>
     public record SafetyCount(ImageSafety? Safety, SafetySource? Source, int Files);
+
+    /// <param name="Queued">Images queued for rating by this request.</param>
+    public record SafetyBackfillResult(int Queued);
 
     public record SafetyCheckRequest(string Mode, string VisionKind, string? VisionBaseUrl, string? VisionModel);
 

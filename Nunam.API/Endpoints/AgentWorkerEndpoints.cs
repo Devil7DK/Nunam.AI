@@ -28,18 +28,18 @@ namespace Nunam.API.Endpoints
             return app;
         }
 
-        private static bool IsWorkerKind(IndexJobKind kind) => kind is IndexJobKind.Describe or IndexJobKind.Embed;
+        private static bool IsWorkerKind(IndexJobKind kind) => kind is IndexJobKind.Describe or IndexJobKind.Embed or IndexJobKind.Classify;
 
         /// <summary>
-        /// Claims jobs with what the worker needs from each file: the preview to describe, or the text to
-        /// embed. A job whose file is gone fails here.
+        /// Claims jobs with what the worker needs from each file: the preview to describe or rate, or the
+        /// text to embed. A job whose file is gone fails here.
         /// </summary>
         private static async Task<Results<Ok<List<WorkerJob>>, ValidationProblem>> ClaimAsync(
             WorkerClaimRequest request, NunamDbContext db, CancellationToken cancellationToken)
         {
             if (!IsWorkerKind(request.Kind)) return KindProblem();
 
-            var describe = request.Kind == IndexJobKind.Describe;
+            var describe = request.Kind is IndexJobKind.Describe or IndexJobKind.Classify;
             var contentLimit = Math.Clamp(request.ContentCharLimit, 0, 100_000);
             List<IndexJob> jobs;
             if (describe && request.ProviderId is { } providerId)
@@ -49,6 +49,10 @@ namespace Nunam.API.Endpoints
                 if (!providers.TryGetValue(providerId, out var provider)) return TypedResults.Ok(new List<WorkerJob>());
                 var before = (request.Before ?? []).Where(providers.ContainsKey).Select(id => providers[id]).ToList();
                 jobs = await ClaimDescribeForAsync(db, provider, before, request.SafetyCheck, cancellationToken);
+            }
+            else if (request.Kind == IndexJobKind.Classify)
+            {
+                jobs = await ClaimClassifyAsync(db, Math.Clamp(request.BatchSize, 1, 32), cancellationToken);
             }
             else
             {
@@ -91,6 +95,29 @@ namespace Nunam.API.Endpoints
             }
             return TypedResults.Ok(claimed);
         }
+
+        /// <summary>
+        /// Claims Classify jobs: those a Describe job waits on first, then the backfill of images
+        /// described before, only while no Describe job is waiting, so rating old images never holds
+        /// up describing new ones on a shared GPU.
+        /// </summary>
+        private static Task<List<IndexJob>> ClaimClassifyAsync(NunamDbContext db, int batchSize, CancellationToken cancellationToken) =>
+            db.IndexJobs
+                .FromSqlInterpolated($"""
+                    UPDATE index_jobs
+                    SET status = 'Processing', last_modified = now(), attempts = attempts + 1
+                    WHERE id IN (
+                        SELECT id FROM index_jobs
+                        WHERE kind = 'Classify' AND status = 'Pending'
+                          AND (follow_up IS NOT NULL
+                               OR NOT EXISTS (SELECT 1 FROM index_jobs d WHERE d.kind = 'Describe' AND d.status = 'Pending'))
+                        ORDER BY follow_up IS NULL, created
+                        LIMIT {batchSize}
+                        FOR UPDATE SKIP LOCKED
+                    )
+                    RETURNING *
+                    """)
+                .ToListAsync(cancellationToken);
 
         /// <summary>
         /// Claims the oldest Describe job this provider may take: its file matches the provider's
@@ -193,7 +220,7 @@ namespace Nunam.API.Endpoints
             var ids = results.Select(r => r.Id).ToList();
             var jobs = await db.IndexJobs.AsTracking()
                 .Where(j => ids.Contains(j.Id) && j.Status == IndexJobStatus.Processing
-                    && (j.Kind == IndexJobKind.Describe || j.Kind == IndexJobKind.Embed))
+                    && (j.Kind == IndexJobKind.Describe || j.Kind == IndexJobKind.Embed || j.Kind == IndexJobKind.Classify))
                 .ToDictionaryAsync(j => j.Id, cancellationToken);
             var queue = new JobQueue(db);
             var dimensions = ai.Value.EmbeddingDimensions;
@@ -220,6 +247,14 @@ namespace Nunam.API.Endpoints
                             file.DescriptionProvider = provider?.Name;
                             file.DescribedAt = DateTimeOffset.UtcNow;
                         }
+                        else if (job.Kind == IndexJobKind.Classify)
+                        {
+                            if (result.Safety is null)
+                            {
+                                Fail(job, "The worker sent no rating.");
+                                break;
+                            }
+                        }
                         else if (result.Embedding is { } vector && vector.Length == dimensions)
                         {
                             file.Embedding = new Vector(vector);
@@ -230,7 +265,12 @@ namespace Nunam.API.Endpoints
                             break;
                         }
                         job.Status = IndexJobStatus.Done;
-                        job.Stage = job.Kind == IndexJobKind.Describe ? IndexJobStage.Describe : IndexJobStage.Embed;
+                        job.Stage = job.Kind switch
+                        {
+                            IndexJobKind.Describe => IndexJobStage.Describe,
+                            IndexJobKind.Classify => IndexJobStage.Classify,
+                            _ => IndexJobStage.Embed,
+                        };
                         job.Error = null;
                         break;
                     case JobOutcome.Failed:
@@ -244,7 +284,7 @@ namespace Nunam.API.Endpoints
                         break;
                 }
 
-                if (result.Safety is { } verdict && job.Kind == IndexJobKind.Describe)
+                if (result.Safety is { } verdict && job.Kind is IndexJobKind.Describe or IndexJobKind.Classify)
                 {
                     var rated = await db.Files.AsTracking()
                         .FirstOrDefaultAsync(f => f.MachineId == job.MachineId && f.Path == job.Path, cancellationToken);
@@ -257,6 +297,12 @@ namespace Nunam.API.Endpoints
                 }
 
                 if (result.QueueEmbed && job.Kind == IndexJobKind.Describe) queue.Enqueue(job.MachineId, job.Path, IndexJobKind.Embed);
+                // Settled either way: an image that couldn't be rated is still described, by a provider
+                // that may see unrated images, or rated again on the way.
+                if (job.FollowUp is { } next && job.Status is IndexJobStatus.Done or IndexJobStatus.Failed)
+                {
+                    queue.Enqueue(job.MachineId, job.Path, next);
+                }
             }
 
             foreach (var result in results)
@@ -339,6 +385,6 @@ namespace Nunam.API.Endpoints
         }
 
         private static ValidationProblem KindProblem() =>
-            TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use describe or embed."] });
+            TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use describe, embed or classify."] });
     }
 }

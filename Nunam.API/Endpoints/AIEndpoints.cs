@@ -26,6 +26,7 @@ namespace Nunam.API.Endpoints
             ai.MapPost("/providers/{id:guid}/test", TestAsync);
             ai.MapPut("/safety-check", UpdateSafetyCheckAsync);
             ai.MapPost("/safety-check/test", TestSafetyCheckAsync);
+            ai.MapPost("/safety-check/backfill", BackfillAsync);
             return app;
         }
 
@@ -35,11 +36,13 @@ namespace Nunam.API.Endpoints
             var spend = await DescribeProviders.SpendAsync(db, cancellationToken);
             var providers = await db.DescribeProviders.OrderBy(p => p.Priority).ThenBy(p => p.Name).ToListAsync(cancellationToken);
 
-            var jobs = await db.IndexJobs
-                .Where(j => j.Kind == IndexJobKind.Describe)
-                .GroupBy(j => j.Status)
-                .Select(g => new { g.Key, Count = g.Count() })
-                .ToDictionaryAsync(g => g.Key, g => g.Count, cancellationToken);
+            var counts = await db.IndexJobs
+                .Where(j => j.Kind == IndexJobKind.Describe || j.Kind == IndexJobKind.Classify)
+                .GroupBy(j => new { j.Kind, j.Status })
+                .Select(g => new { g.Key.Kind, g.Key.Status, Count = g.Count() })
+                .ToListAsync(cancellationToken);
+            var jobs = counts.Where(c => c.Kind == IndexJobKind.Describe).ToDictionary(c => c.Status, c => c.Count);
+            var classify = counts.Where(c => c.Kind == IndexJobKind.Classify).ToDictionary(c => c.Status, c => c.Count);
 
             var describedBy = await db.Files
                 .Where(f => f.Description != null)
@@ -64,7 +67,38 @@ namespace Nunam.API.Endpoints
                 [.. describedBy.OrderByDescending(d => d.Files)],
                 new SafetyCheckInfo(check.Mode, check.VisionKind, check.VisionBaseUrl, check.VisionModel,
                     VisionSafetyClassifier.Prompt, LocalSafetyClassifier.ModelName),
-                [.. safety.OrderBy(c => c.Safety is null).ThenBy(c => c.Safety).ThenBy(c => c.Source)]);
+                [.. safety.OrderBy(c => c.Safety is null).ThenBy(c => c.Safety).ThenBy(c => c.Source)],
+                new DescribeQueue(classify.GetValueOrDefault(IndexJobStatus.Pending), classify.GetValueOrDefault(IndexJobStatus.Processing),
+                    classify.GetValueOrDefault(IndexJobStatus.Done), classify.GetValueOrDefault(IndexJobStatus.Failed)));
+        }
+
+        /// <summary>
+        /// Queues a Classify job for every image with a preview and no rating that isn't already
+        /// queued for rating or describing. They wait behind new files, and run only while nothing
+        /// waits to be described.
+        /// </summary>
+        private static async Task<Results<Ok<SafetyBackfillResult>, ValidationProblem>> BackfillAsync(
+            NunamDbContext db, CancellationToken cancellationToken)
+        {
+            var settings = await db.SafetyCheckSettings.FirstOrDefaultAsync(cancellationToken);
+            if (settings is null or { Mode: SafetyCheckMode.Off })
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["mode"] = ["Turn the safety check on first."] });
+            }
+
+            // One statement over every file; a large index needs longer than the default 30 s.
+            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+            var queued = await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO index_jobs (id, machine_id, path, kind, status, stage, attempts, created, last_modified)
+                SELECT gen_random_uuid(), f.machine_id, f.path, 'Classify', 'Pending', 'None', 0, now(), now()
+                FROM files f
+                WHERE f.preview_image IS NOT NULL AND f.safety IS NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM index_jobs j
+                      WHERE j.machine_id = f.machine_id AND j.path = f.path
+                        AND j.kind IN ('Classify', 'Describe') AND j.status IN ('Pending', 'Processing'))
+                """, cancellationToken);
+            return TypedResults.Ok(new SafetyBackfillResult(queued));
         }
 
         private static async Task<Results<Ok<SafetyCheckInfo>, ValidationProblem>> UpdateSafetyCheckAsync(

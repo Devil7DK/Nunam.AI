@@ -390,10 +390,19 @@ namespace Nunam.API.Endpoints
                 await db.IndexJobs
                     .Where(j => j.MachineId == job.MachineId
                         && j.Path == job.Path
-                        && (j.Kind == IndexJobKind.Embed || j.Kind == IndexJobKind.Describe)
+                        && (j.Kind == IndexJobKind.Embed || j.Kind == IndexJobKind.Describe || j.Kind == IndexJobKind.Classify)
                         && j.Status == IndexJobStatus.Pending)
                     .ExecuteDeleteAsync(cancellationToken);
-                new JobQueue(db).Enqueue(job.MachineId, job.Path, kind);
+                // An unrated image is rated first, so providers limited by rating can describe it.
+                if (kind == IndexJobKind.Describe && file.Safety is null
+                    && await db.SafetyCheckSettings.AnyAsync(s => s.Mode != SafetyCheckMode.Off, cancellationToken))
+                {
+                    new JobQueue(db).Enqueue(job.MachineId, job.Path, IndexJobKind.Classify, followUp: IndexJobKind.Describe);
+                }
+                else
+                {
+                    new JobQueue(db).Enqueue(job.MachineId, job.Path, kind);
+                }
             }
         }
 
