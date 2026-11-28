@@ -12,9 +12,10 @@ namespace Nunam.AIWorker.Workers
 {
     /// <summary>
     /// Consumes <see cref="IndexJobKind.Describe"/> jobs with the describe providers set up in the web UI.
-    /// Each provider gets as many lanes as its concurrency, and a lane claims one job at a time, only
-    /// while no higher-priority provider is available, or, for a provider that takes overflow, while all
-    /// of those are busy. A provider that can't be reached or refuses its key backs off and hands its job
+    /// Each provider gets as many lanes as its concurrency, and a lane claims one job at a time, while
+    /// no higher-priority provider is available, or, for a provider that takes overflow, while all of
+    /// those are busy. Otherwise it claims only jobs none of those providers may take, by their
+    /// patterns and safety limits. A provider that can't be reached or refuses its key backs off and hands its job
     /// back, so another provider can take it; one that answers with nothing passes the job straight on.
     /// A provider limited by safety rating only sees an image after the safety check has rated it low
     /// enough; one rated too private goes to a provider that may see it, or back to the queue, where
@@ -171,7 +172,8 @@ namespace Nunam.AIWorker.Workers
                         await Task.Delay(TimeSpan.FromSeconds(_options.MinBackoffSeconds), stoppingToken);
                         continue;
                     }
-                    if (!MayWork(provider))
+                    var ahead = ProvidersAhead(provider);
+                    if (ahead is null)
                     {
                         await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
                         continue;
@@ -183,7 +185,8 @@ namespace Nunam.AIWorker.Workers
                         List<WorkerJob> jobs;
                         try
                         {
-                            jobs = await server.ClaimDescribeAsync(provider.Settings.Id, CurrentSafety()?.Mode ?? SafetyCheckMode.Off, stoppingToken);
+                            jobs = await server.ClaimDescribeAsync(provider.Settings.Id, CurrentSafety()?.Mode ?? SafetyCheckMode.Off,
+                                ahead.Length == 0 ? null : ahead, stoppingToken);
                         }
                         catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                         {
@@ -221,17 +224,22 @@ namespace Nunam.AIWorker.Workers
             }
         }
 
-        /// <summary>Whether this provider's turn has come: no available provider ranks above it, or they're all busy and it takes overflow.</summary>
-        private bool MayWork(Provider provider)
+        /// <summary>
+        /// The available providers ranked above this one whose jobs it must leave alone: none when its
+        /// turn has come (no such provider, or they're all busy and it takes overflow), and <c>null</c>
+        /// when this provider itself is unavailable.
+        /// </summary>
+        private Guid[]? ProvidersAhead(Provider provider)
         {
             lock (_gate)
             {
                 var now = DateTimeOffset.UtcNow;
-                if (!provider.IsAvailable(now)) return false;
+                if (!provider.IsAvailable(now)) return null;
                 var higher = _providers.Values
                     .Where(p => p != provider && p.Settings.Priority < provider.Settings.Priority && p.IsAvailable(now))
                     .ToList();
-                return higher.Count == 0 || (provider.Settings.TakesOverflow && higher.All(p => p.IsBusy));
+                if (higher.Count == 0 || (provider.Settings.TakesOverflow && higher.All(p => p.IsBusy))) return [];
+                return [.. higher.Select(p => p.Settings.Id)];
             }
         }
 

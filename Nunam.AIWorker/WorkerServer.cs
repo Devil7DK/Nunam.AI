@@ -12,10 +12,13 @@ namespace Nunam.AIWorker
         public Task<List<WorkerJob>> ClaimAsync(IndexJobKind kind, int batchSize, int contentCharLimit, CancellationToken ct) =>
             http.SendAsync<List<WorkerJob>>(HttpMethod.Post, Base + "jobs/claim", new WorkerClaimRequest(kind, batchSize, contentCharLimit), ct);
 
-        /// <summary>One Describe job this provider may take, given the safety check the worker can run.</summary>
-        public Task<List<WorkerJob>> ClaimDescribeAsync(Guid providerId, SafetyCheckMode safetyCheck, CancellationToken ct) =>
+        /// <summary>
+        /// One Describe job this provider may take, given the safety check the worker can run; with
+        /// <paramref name="before"/>, only one none of those providers may take.
+        /// </summary>
+        public Task<List<WorkerJob>> ClaimDescribeAsync(Guid providerId, SafetyCheckMode safetyCheck, Guid[]? before, CancellationToken ct) =>
             http.SendAsync<List<WorkerJob>>(HttpMethod.Post, Base + "jobs/claim",
-                new WorkerClaimRequest(IndexJobKind.Describe, 1, 0, providerId, safetyCheck), ct);
+                new WorkerClaimRequest(IndexJobKind.Describe, 1, 0, providerId, safetyCheck, before), ct);
 
         public Task<WorkerSafetyCheck> SafetyCheckAsync(CancellationToken ct) =>
             http.SendAsync<WorkerSafetyCheck>(HttpMethod.Get, Base + "safety-check", null, ct);
