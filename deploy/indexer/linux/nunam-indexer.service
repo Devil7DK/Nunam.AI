@@ -15,7 +15,9 @@ RestartSec=30
 Environment=DOTNET_ENVIRONMENT=Production
 
 # Sandbox: the indexer only reads files and talks to the Nunam server. It sees the filesystem read-only
-# (watch paths under /home included) and writes only to its private /tmp (video frames).
+# (watch paths under /home included) and writes only to its private /tmp (video frames) and its cache
+# folder (the safety classifier's model).
+CacheDirectory=nunam-indexer
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
