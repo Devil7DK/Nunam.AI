@@ -27,6 +27,14 @@ namespace Nunam.API.Endpoints
                 var machineIds = await scope.VisibleMachineIdsAsync(user, cancellationToken);
                 return TypedResults.Ok(await search.SearchAsync(parsed, machineIds, cancellationToken));
             }
+            catch (SearchSyntaxException ex)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["q"] = [ex.Message] });
+            }
+            catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.InvalidRegularExpression)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["q"] = ["The ~ pattern isn't a valid regular expression: " + ex.MessageText] });
+            }
             catch (SemanticSearchUnavailableException ex)
             {
                 return TypedResults.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);

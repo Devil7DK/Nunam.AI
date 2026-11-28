@@ -33,8 +33,8 @@ namespace Nunam.API.Services
         /// <param name="machineIds">Machines whose files may be returned; <c>null</c> for all.</param>
         public async Task<SearchResponse> SearchAsync(ParsedSearch search, Guid[]? machineIds, CancellationToken cancellationToken)
         {
-            var (request, mode, type, _, _) = search;
-            var query = request.Q?.Trim() ?? string.Empty;
+            var (request, mode, type, _, _, parsedQuery) = search;
+            var query = parsedQuery.Text.Trim();
             var limit = Math.Clamp(request.Limit ?? 20, 1, _options.MaxLimit);
             var offset = Math.Max(request.Offset ?? 0, 0);
 
@@ -70,7 +70,9 @@ namespace Nunam.API.Services
                 new NpgsqlParameter("snippet_chars", NpgsqlDbType.Integer) { Value = SnippetSourceChars },
             ]);
 
-            var sql = query.Length == 0 ? BrowseSql : SearchSql;
+            var queryFilter = parsedQuery.ToSql(parameters, out var filterErrors);
+            if (filterErrors.Count > 0) throw new SearchSyntaxException(string.Join(" ", filterErrors));
+            var sql = (query.Length == 0 ? BrowseSql : SearchSql).Replace(QueryFilterSlot, "(" + queryFilter + ")");
 
             // An HNSW scan returns at most hnsw.ef_search rows (default 40), fewer still when filters
             // drop some, so it is raised to the candidate count and allowed to keep scanning. SET LOCAL
@@ -101,7 +103,8 @@ namespace Nunam.API.Services
                 r.Similarity is null ? null : Math.Round(r.Similarity.Value, 4),
                 r.Safety is null ? null : Enum.Parse<ImageSafety>(r.Safety))).ToList();
 
-            return new SearchResponse((int)(rows.FirstOrDefault()?.Total ?? 0), mode, useSemantic, warning, results);
+            return new SearchResponse((int)(rows.FirstOrDefault()?.Total ?? 0), mode, useSemantic, warning, results,
+                query, parsedQuery.Filters);
         }
 
         private async Task<(Vector? Embedding, string? Warning)> TryEmbedAsync(string query, CancellationToken cancellationToken)
@@ -175,7 +178,11 @@ namespace Nunam.API.Services
                   AND (@described IS NULL OR (f.description IS NOT NULL) = @described)
                   AND (@safety IS NULL OR f.safety = ANY(@safety)
                       OR (@unrated AND f.safety IS NULL AND f.preview_image IS NOT NULL))
+                  AND /* query filter */ TRUE
             """;
+
+        /// <summary>Where the filters typed in the search box go; filled per request, as their number varies.</summary>
+        private const string QueryFilterSlot = "/* query filter */ TRUE";
 
         private const string ResultColumns = """
                 f.id, f.file_name, f.path, m.name AS machine, f.file_type, f.extension, f.size_bytes,
@@ -288,4 +295,7 @@ namespace Nunam.API.Services
     }
 
     public class SemanticSearchUnavailableException(string message) : Exception(message);
+
+    /// <summary>A filter in the search box has a value it can't use.</summary>
+    public class SearchSyntaxException(string message) : Exception(message);
 }

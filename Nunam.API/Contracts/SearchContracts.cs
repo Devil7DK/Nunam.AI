@@ -1,3 +1,4 @@
+using Nunam.API.Services;
 using Nunam.Core.Entities;
 
 namespace Nunam.API.Contracts
@@ -27,7 +28,8 @@ namespace Nunam.API.Contracts
     /// <summary>A <see cref="SearchRequest"/> with its enum fields parsed.</summary>
     /// <param name="Safety">Ratings to keep; <c>null</c> for any.</param>
     /// <param name="Unrated">With <paramref name="Safety"/>, also images not rated yet.</param>
-    public record ParsedSearch(SearchRequest Request, SearchMode Mode, FileType? Type, ImageSafety[]? Safety = null, bool Unrated = false);
+    /// <param name="Query"><c>Q</c> split into search text and <c>key:value</c> filters.</param>
+    public record ParsedSearch(SearchRequest Request, SearchMode Mode, FileType? Type, ImageSafety[]? Safety, bool Unrated, SearchQuery Query);
 
     public static class SearchRequestParser
     {
@@ -39,17 +41,19 @@ namespace Nunam.API.Contracts
         {
             errors = [];
 
-            if (request.Q is { } q)
+            var query = SearchQuery.Parse(request.Q);
+            if (request.Q is { Length: > MaxQueryChars })
             {
-                if (q.Length > MaxQueryChars)
-                {
-                    errors["q"] = [$"Search text is limited to {MaxQueryChars} characters."];
-                }
-                else if (q.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                    .Distinct(StringComparer.OrdinalIgnoreCase).Count() > MaxQueryTerms)
-                {
-                    errors["q"] = [$"Search text is limited to {MaxQueryTerms} words."];
-                }
+                errors["q"] = [$"Search text is limited to {MaxQueryChars} characters."];
+            }
+            else if (query.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() > MaxQueryTerms)
+            {
+                errors["q"] = [$"Search text is limited to {MaxQueryTerms} words."];
+            }
+            else if (query.Filters.Count > MaxQueryTerms)
+            {
+                errors["q"] = [$"Use at most {MaxQueryTerms} filters."];
             }
 
             if (request.To == DateOnly.MaxValue)
@@ -89,19 +93,22 @@ namespace Nunam.API.Contracts
                 safety = [.. ratings.Distinct()];
             }
 
-            return new ParsedSearch(request, mode, type, safety, unrated);
+            return new ParsedSearch(request, mode, type, safety, unrated, query);
         }
 
         private static string Names<T>() where T : struct, Enum =>
             string.Join(", ", Enum.GetNames<T>().Select(n => n.ToLowerInvariant()));
     }
 
+    /// <param name="Text">The search text left once the filters typed in the box are taken out.</param>
     public record SearchResponse(
         int Total,
         SearchMode Mode,
         bool SemanticUsed,
         string? Warning,
-        IReadOnlyList<SearchResult> Results);
+        IReadOnlyList<SearchResult> Results,
+        string Text,
+        IReadOnlyList<QueryFilter> Filters);
 
     /// <summary>
     /// <see cref="Snippet"/> marks matched words with U+E000 (start) and U+E001 (end), private-use
