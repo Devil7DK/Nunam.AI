@@ -26,7 +26,7 @@ FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
 # The local safety classifier; LocalSafetyClassifier pins the same file and hash.
-ADD --checksum=sha256:432763a6899ebc418c55f784b98f90565e5fc694c778d2ffcb0294b12f6a7404 \
+ADD --chmod=644 --checksum=sha256:432763a6899ebc418c55f784b98f90565e5fc694c778d2ffcb0294b12f6a7404 \
     https://huggingface.co/AdamCodd/vit-base-nsfw-detector/resolve/8587de998f441aac03fdd57a85d2e4cb808c7d64/onnx/model_quantized.onnx \
     /app/models/vit-base-nsfw-detector-q8.onnx
 ENTRYPOINT ["dotnet", "Nunam.AIWorker.dll"]
