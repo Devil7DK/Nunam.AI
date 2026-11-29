@@ -31,6 +31,7 @@ namespace Nunam.Core.Management
         public AIProvider? SafetyVisionKind { get; init; }
         public string? SafetyVisionUrl { get; init; }
         public string? SafetyVisionModel { get; init; }
+        public bool? ServeFiles { get; init; }
 
         /// <summary>Extension (<c>.pdf</c>) to the parsers to try for it, in order.</summary>
         public Dictionary<string, string[]>? Parsers { get; init; }

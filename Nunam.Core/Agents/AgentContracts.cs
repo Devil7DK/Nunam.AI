@@ -127,5 +127,16 @@ namespace Nunam.Core.Agents
     /// <summary>How the AI worker rates images before describing them.</summary>
     public record WorkerSafetyCheck(SafetyCheckMode Mode, AIProvider VisionKind, string? VisionBaseUrl, string? VisionModel);
 
+    /// <summary>Bytes of an indexed file someone opened in the UI, for the indexer to upload.</summary>
+    public record FileReadRequest(Guid Id, string Path, long Offset, int Length);
+
+    public record FileReadFailure(string Error);
+
+    public static class FileReadHeaders
+    {
+        /// <summary>On a chunk upload: the length of the whole file it is part of.</summary>
+        public const string FileLength = "X-Nunam-File-Length";
+    }
+
     public record WorkerRecoverRequest(IndexJobKind Kind, int StaleMinutes, int MaxAttempts);
 }
