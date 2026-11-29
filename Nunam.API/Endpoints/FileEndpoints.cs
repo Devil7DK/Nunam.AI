@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
 using Nunam.API.Auth;
@@ -15,6 +16,8 @@ namespace Nunam.API.Endpoints
     {
         private const int MaxContentChars = 20_000;
 
+        private static readonly FileExtensionContentTypeProvider ContentTypes = CreateContentTypes();
+
         public static IEndpointRouteBuilder MapFileEndpoints(this IEndpointRouteBuilder app)
         {
             var files = app.MapGroup("/api/files");
@@ -22,18 +25,21 @@ namespace Nunam.API.Endpoints
             files.MapGet("/{id:guid}/preview", GetPreviewAsync)
                 .WithName("GetPreview")
                 .WithSummary("The stored preview image; pass size to get a thumbnail whose longer edge is at most that many pixels.");
+            files.MapGet("/{id:guid}/content", GetContentAsync)
+                .WithName("GetContent")
+                .WithSummary("The file itself, read from its machine; takes a Range. Audio and video play inline, the rest downloads, as does everything with download=true.");
             return app;
         }
 
         private static async Task<Results<Ok<FileDetails>, NotFound>> GetFileAsync(
-            Guid id, ClaimsPrincipal user, MachineScope scope, NunamDbContext db, CancellationToken cancellationToken)
+            Guid id, ClaimsPrincipal user, MachineScope scope, NunamDbContext db, FileRelay relay, CancellationToken cancellationToken)
         {
             var machineIds = await scope.VisibleMachineIdsAsync(user, cancellationToken);
             var file = await db.Files
                 .Where(f => f.Id == id && (machineIds == null || machineIds.Contains(f.MachineId)))
                 .Select(f => new
                 {
-                    f.Id, f.FileName, f.Path, Machine = f.Machine.Name, f.FileType, f.Extension, f.SizeBytes,
+                    f.Id, f.FileName, f.Path, f.MachineId, Machine = f.Machine.Name, f.FileType, f.Extension, f.SizeBytes,
                     f.FileCreatedAt, f.FileModifiedAt, f.IndexedAt, f.Description, f.DescriptionModel, f.DescriptionProvider, f.DescribedAt, f.Metadata,
                     Content = f.Content!.Substring(0, MaxContentChars),
                     ContentLength = f.Content == null ? 0 : f.Content.Length,
@@ -53,7 +59,130 @@ namespace Nunam.API.Endpoints
                 file.DescriptionModel, file.DescriptionProvider, file.DescribedAt,
                 file.Metadata is null ? null : JsonDocument.Parse(file.Metadata).RootElement.Clone(),
                 file.Content, file.ContentLength, file.ContentLength > MaxContentChars,
-                file.HasPreview, file.HasEmbedding, file.Safety, file.SafetySource, file.SafetyScore));
+                file.HasPreview, file.HasEmbedding, file.Safety, file.SafetySource, file.SafetyScore, relay.IsServing(file.MachineId)));
+        }
+
+        private static async Task GetContentAsync(
+            Guid id, bool? download, HttpContext http, ClaimsPrincipal user, MachineScope scope, NunamDbContext db,
+            FileRelay relay, CancellationToken cancellationToken)
+        {
+            var machineIds = await scope.VisibleMachineIdsAsync(user, cancellationToken);
+            var file = await db.Files
+                .Where(f => f.Id == id && (machineIds == null || machineIds.Contains(f.MachineId)))
+                .Select(f => new { f.MachineId, f.Path, f.FileName })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (file is null)
+            {
+                await TypedResults.NotFound().ExecuteAsync(http);
+                return;
+            }
+
+            var range = http.Request.GetTypedHeaders().Range is { Unit.Value: "bytes", Ranges.Count: 1 } header ? header.Ranges.First() : null;
+            FileChunk first;
+            long start;
+            try
+            {
+                start = range?.From ?? 0;
+                if (range is { From: null, To: { } suffix })
+                {
+                    using var probe = await relay.ReadAsync(file.MachineId, file.Path, 0, 0, cancellationToken);
+                    start = Math.Max(0, probe.FileLength - suffix);
+                }
+                var wanted = range is { From: not null, To: { } to } ? Math.Clamp(to - start + 1, 0, FileRelay.ChunkBytes) : FileRelay.ChunkBytes;
+                first = await relay.ReadAsync(file.MachineId, file.Path, start, (int)wanted, cancellationToken);
+            }
+            catch (FileRelayException ex)
+            {
+                await TypedResults.Problem(ex.Message, statusCode: ex.StatusCode).ExecuteAsync(http);
+                return;
+            }
+
+            using (first)
+            {
+                var total = first.FileLength;
+                var end = range is { From: not null, To: { } last } ? Math.Min(last, total - 1) : total - 1;
+                if (range is not null && (start >= total || end < start))
+                {
+                    http.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
+                    http.Response.Headers.ContentRange = $"bytes */{total}";
+                    return;
+                }
+
+                var contentType = ContentTypes.TryGetContentType(file.FileName, out var known) ? known : "application/octet-stream";
+                var inline = download != true && (contentType.StartsWith("audio/") || contentType.StartsWith("video/"));
+                var response = http.Response;
+                response.StatusCode = range is null ? StatusCodes.Status200OK : StatusCodes.Status206PartialContent;
+                response.ContentType = inline ? contentType : "application/octet-stream";
+                response.ContentLength = end - start + 1;
+                response.Headers.AcceptRanges = "bytes";
+                if (range is not null) response.Headers.ContentRange = $"bytes {start}-{end}/{total}";
+                response.Headers.CacheControl = "private, no-store";
+                response.Headers.ContentDisposition = new ContentDispositionHeaderValue(inline ? "inline" : "attachment")
+                {
+                    FileNameStar = file.FileName,
+                }.ToString();
+
+                // Past here the status is sent, so a failure can only cut the response short.
+                if (!await CopyAsync(first, response.Body, cancellationToken)) { http.Abort(); return; }
+                for (var position = start + first.Length; position <= end;)
+                {
+                    FileChunk next;
+                    try
+                    {
+                        next = await relay.ReadAsync(file.MachineId, file.Path, position, (int)Math.Min(FileRelay.ChunkBytes, end - position + 1), cancellationToken);
+                    }
+                    catch (FileRelayException)
+                    {
+                        http.Abort();
+                        return;
+                    }
+
+                    using (next)
+                    {
+                        if (next.FileLength != total || next.Length == 0 || !await CopyAsync(next, response.Body, cancellationToken))
+                        {
+                            http.Abort();
+                            return;
+                        }
+                        position += next.Length;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Passes the chunk on; false when the upload ended early.</summary>
+        private static async Task<bool> CopyAsync(FileChunk chunk, Stream destination, CancellationToken cancellationToken)
+        {
+            var buffer = new byte[81920];
+            long copied = 0;
+            try
+            {
+                while (copied < chunk.Length)
+                {
+                    var read = await chunk.Body.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, chunk.Length - copied)), cancellationToken);
+                    if (read == 0) return false;
+                    await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    copied += read;
+                }
+                return true;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+        }
+
+        private static FileExtensionContentTypeProvider CreateContentTypes()
+        {
+            var provider = new FileExtensionContentTypeProvider();
+            provider.Mappings[".mkv"] = "video/x-matroska";
+            provider.Mappings[".mka"] = "audio/x-matroska";
+            provider.Mappings[".opus"] = "audio/ogg";
+            provider.Mappings[".flac"] = "audio/flac";
+            provider.Mappings[".m4a"] = "audio/mp4";
+            provider.Mappings[".m4v"] = "video/mp4";
+            provider.Mappings[".mov"] = "video/quicktime";
+            return provider;
         }
 
         private static async Task<IResult> GetPreviewAsync(

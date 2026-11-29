@@ -28,6 +28,7 @@ builder.Services.AddScoped<SearchService>();
 builder.Services.AddSingleton<SecretProtector>();
 builder.Services.AddHostedService<DescribeProviderSeeder>();
 builder.Services.AddSingleton<ThumbnailService>();
+builder.Services.AddSingleton<FileRelay>();
 builder.Services.AddMemoryCache(o => o.SizeLimit = 64 * 1024 * 1024);
 
 builder.Services.AddSingleton<Passwords>();

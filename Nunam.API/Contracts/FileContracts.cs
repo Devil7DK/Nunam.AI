@@ -26,7 +26,8 @@ namespace Nunam.API.Contracts
         bool HasEmbedding,
         ImageSafety? Safety,
         SafetySource? SafetySource,
-        float? SafetyScore);
+        float? SafetyScore,
+        bool CanOpen);
 
     public record MachineSummary(
         Guid Id,

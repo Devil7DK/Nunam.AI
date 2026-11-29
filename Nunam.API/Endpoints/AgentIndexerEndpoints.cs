@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Nunam.API.Auth;
+using Nunam.API.Services;
 using Nunam.Core.Agents;
 using Nunam.Core.Data;
 using Nunam.Core.Entities;
@@ -41,8 +43,36 @@ namespace Nunam.API.Endpoints
             indexer.MapPost("/parse-jobs/recover", RecoverAsync);
             indexer.MapPost("/parse-jobs/retry-failed", RetryFailedAsync);
             indexer.MapPost("/parse-jobs/{id:guid}/result", CompleteParseAsync);
+            indexer.MapGet("/file-reads", TakeFileReadsAsync);
+            indexer.MapPost("/file-reads/{id:guid}", SendFileChunkAsync);
+            indexer.MapPost("/file-reads/{id:guid}/failure", FailFileRead);
             return app;
         }
+
+        private static Task<List<FileReadRequest>> TakeFileReadsAsync(ClaimsPrincipal agent, FileRelay relay, CancellationToken cancellationToken) =>
+            relay.TakeAsync(agent.MachineId(), cancellationToken);
+
+        private static async Task<Results<NoContent, NotFound, BadRequest<string>>> SendFileChunkAsync(
+            Guid id, HttpContext http, ClaimsPrincipal agent, FileRelay relay)
+        {
+            if (http.Request.ContentLength is not { } length || length > FileRelay.ChunkBytes
+                || !long.TryParse(http.Request.Headers[FileReadHeaders.FileLength], out var fileLength) || fileLength < 0)
+            {
+                return TypedResults.BadRequest($"Send Content-Length of at most {FileRelay.ChunkBytes} and {FileReadHeaders.FileLength}.");
+            }
+
+            // The body is read as fast as the browser takes it, which may be slower than Kestrel's minimum.
+            if (http.Features.Get<IHttpMinRequestBodyDataRateFeature>() is { } rate) rate.MinDataRate = null;
+
+            return await relay.DeliverAsync(agent.MachineId(), id, fileLength, length, http.Request.Body, http.RequestAborted)
+                ? TypedResults.NoContent()
+                : TypedResults.NotFound();
+        }
+
+        private static Results<NoContent, NotFound> FailFileRead(Guid id, FileReadFailure failure, ClaimsPrincipal agent, FileRelay relay) =>
+            relay.Fail(agent.MachineId(), id, failure.Error.Length > 500 ? failure.Error[..500] : failure.Error)
+                ? TypedResults.NoContent()
+                : TypedResults.NotFound();
 
         private static async Task<Results<Ok<IndexerHelloResponse>, ValidationProblem>> HelloAsync(
             IndexerHelloRequest request, ClaimsPrincipal agent, NunamDbContext db, CancellationToken cancellationToken)
