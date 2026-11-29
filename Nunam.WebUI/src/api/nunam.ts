@@ -68,6 +68,8 @@ export interface FileDetails {
   safety: ImageSafety | null;
   safetySource: SafetySource | null;
   safetyScore: number | null;
+  /** Whether the file's machine is sending files now, so it can be played or downloaded. */
+  canOpen: boolean;
 }
 
 export interface MachineSummary {
@@ -168,6 +170,9 @@ export const getStatus = (signal?: AbortSignal) => getJson<IndexStatus>('/api/st
 
 export const previewUrl = (id: string, size?: number) =>
   size ? `/api/files/${id}/preview?size=${size}` : `/api/files/${id}/preview`;
+
+export const contentUrl = (id: string, download = false) =>
+  download ? `/api/files/${id}/content?download=true` : `/api/files/${id}/content`;
 
 export const MATCH_START = '';
 export const MATCH_END = '';
@@ -323,6 +328,7 @@ export interface RemoteIndexerSettings {
   safetyVisionKind?: AIProviderKind | null;
   safetyVisionUrl?: string | null;
   safetyVisionModel?: string | null;
+  serveFiles?: boolean | null;
 }
 
 export interface IndexerSettingsInfo {

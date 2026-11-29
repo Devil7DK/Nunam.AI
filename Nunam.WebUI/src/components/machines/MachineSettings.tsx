@@ -28,6 +28,13 @@ const fields: FieldDef[] = [
   { key: 'skipSystemFolders', option: 'SkipSystemFolders', label: 'Skip system folders', kind: 'bool' },
   { key: 'maxFileSizeMb', option: 'MaxFileSizeMb', label: 'Largest file to read (MB)', kind: 'number' },
   { key: 'maxPreviewMb', option: 'MaxPreviewMb', label: 'Largest image to preview (MB)', kind: 'number' },
+  {
+    key: 'serveFiles',
+    option: 'ServeFiles',
+    label: 'Play and download files from the UI',
+    kind: 'bool',
+    hint: 'Everyone who can see this machine\'s files can then open them. The indexer reads a file only when someone opens it, and only inside the watch paths.',
+  },
   { key: 'enableOcr', option: 'EnableOcr', label: 'Read text in images (OCR)', kind: 'bool' },
   { key: 'ocrLanguage', option: 'OcrLanguage', label: 'OCR languages', kind: 'text', hint: 'Such as eng or eng+tam; each needs its language data on the machine.' },
   { key: 'ocrEngine', option: 'OcrEngine', label: 'OCR engine', kind: 'select', choices: ['tesseract', 'none'], hint: 'Commands and plugins can only be chosen on the machine.' },

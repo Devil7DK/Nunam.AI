@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { getFile, previewUrl, type FileDetails, type SearchResult } from '@/api/nunam';
+import { Download } from 'lucide-react';
+import { contentUrl, getFile, previewUrl, type FileDetails, type SearchResult } from '@/api/nunam';
 import { CopyPathButton } from '@/components/CopyPathButton';
 import { FileIcon } from '@/components/FileIcon';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBytes, formatDateTime } from '@/lib/format';
@@ -53,6 +55,55 @@ function formatMetadata(key: string, value: unknown): string {
   return String(value);
 }
 
+// Formats browsers commonly play; anything else offers a download instead of a player that can only fail.
+const playableVideo = new Set(['.mp4', '.m4v', '.webm', '.ogv', '.mov', '.mkv']);
+const playableAudio = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.flac', '.wav', '.weba']);
+
+function mediaKind(extension: string | null): 'video' | 'audio' | null {
+  const ext = extension?.toLowerCase() ?? '';
+  return playableVideo.has(ext) ? 'video' : playableAudio.has(ext) ? 'audio' : null;
+}
+
+function MediaPlayer({ details }: { details: FileDetails }) {
+  const [failed, setFailed] = useState(false);
+  const kind = mediaKind(details.extension);
+  const isMedia = details.fileType === 'video' || details.fileType === 'audio';
+
+  if (!isMedia) return null;
+  if (!details.canOpen) {
+    return (
+      <p className="mb-4 text-sm text-muted-foreground">
+        Can't play this file here: its machine is offline, or its settings don't let files be opened from the UI.
+      </p>
+    );
+  }
+  if (!kind) {
+    return <p className="mb-4 text-sm text-muted-foreground">Browsers can't play {details.extension ?? 'this'} files. Download it to play it.</p>;
+  }
+  if (failed) {
+    return (
+      <p className="mb-4 text-sm text-destructive">
+        Couldn't play this file. The browser may not support how it's encoded, or the machine stopped sending it. Download it to play it.
+      </p>
+    );
+  }
+
+  const src = contentUrl(details.id);
+  return kind === 'video' ? (
+    <video
+      key={details.id}
+      src={src}
+      controls
+      preload="metadata"
+      poster={details.hasPreview ? previewUrl(details.id, 1024) : undefined}
+      onError={() => setFailed(true)}
+      className="mx-auto mb-4 max-h-[60vh] w-full rounded-md border bg-black"
+    />
+  ) : (
+    <audio key={details.id} src={src} controls preload="metadata" onError={() => setFailed(true)} className="mb-4 w-full" />
+  );
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
@@ -100,11 +151,19 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
                 <Badge variant="outline" className="font-sans font-normal">{result.machine}</Badge>
                 <span className="truncate" title={result.path}>{result.path}</span>
                 <CopyPathButton path={result.path} />
+                {details?.canOpen && (
+                  <Button variant="ghost" size="icon-sm" asChild>
+                    <a href={contentUrl(result.id, true)} download aria-label="Download" title="Download">
+                      <Download />
+                    </a>
+                  </Button>
+                )}
               </DialogDescription>
             </DialogHeader>
 
             <div className="flex-1 overflow-y-auto px-5 py-4">
-              {result.hasPreview && (
+              {details && <MediaPlayer key={details.id} details={details} />}
+              {result.hasPreview && !(details?.canOpen && details.fileType === 'video' && mediaKind(details.extension)) && (
                 <img
                   src={previewUrl(result.id, 1024)}
                   alt={details?.description ?? result.fileName}
