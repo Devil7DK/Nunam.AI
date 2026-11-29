@@ -103,7 +103,7 @@ namespace Nunam.Indexer.Server
                 try
                 {
                     using var http = AgentHttp.Create(server, TimeSpan.FromSeconds(30));
-                    var remote = await new IndexerServer(http).GetSettingsAsync(CancellationToken.None);
+                    var remote = await new IndexerServer(http, http).GetSettingsAsync(CancellationToken.None);
                     if (remote.Settings is { } settings && settings.Validate().Count == 0) settings.ApplyTo(options);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)

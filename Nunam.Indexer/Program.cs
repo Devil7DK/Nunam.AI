@@ -31,7 +31,8 @@ builder.Services.AddSingleton(serverLogs);
 builder.Services.AddSingleton<IndexerControl>();
 if (enrolled)
 {
-    builder.Services.AddSingleton(_ => new IndexerServer(AgentHttp.Create(server, TimeSpan.FromSeconds(100))));
+    builder.Services.AddSingleton(_ => new IndexerServer(
+        AgentHttp.Create(server, TimeSpan.FromSeconds(100)), AgentHttp.Create(server, Timeout.InfiniteTimeSpan)));
     builder.Services.AddHostedService<ServerLogShipper>();
     builder.Services.AddHostedService<IndexerSupervisor>();
 }

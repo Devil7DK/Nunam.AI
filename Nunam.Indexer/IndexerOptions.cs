@@ -70,6 +70,12 @@ namespace Nunam.Indexer
         /// <summary>Where the local classifier's model (about 90 MB) is downloaded to on first use; empty for the user's local app data.</summary>
         public string? ModelFolder { get; set; }
 
+        /// <summary>
+        /// Let people who can see this machine's files play and download them from the UI. The files are
+        /// read only when asked for, and only inside the watch paths.
+        /// </summary>
+        public bool ServeFiles { get; set; } = true;
+
         /// <summary>Run OCR on images and on PDFs that have no text layer.</summary>
         public bool EnableOcr { get; set; } = true;
 

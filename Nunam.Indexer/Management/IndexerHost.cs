@@ -71,6 +71,7 @@ namespace Nunam.Indexer.Management
             builder.Services.AddHostedService<ScanWorker>();
             builder.Services.AddHostedService<WatcherWorker>();
             builder.Services.AddHostedService<ParseWorker>();
+            builder.Services.AddHostedService<FileServeWorker>();
 
             return builder.Build();
         }

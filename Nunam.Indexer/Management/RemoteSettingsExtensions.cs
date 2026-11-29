@@ -20,6 +20,7 @@ namespace Nunam.Indexer.Management
             if (remote.SafetyVisionKind is { } visionKind) options.SafetyVisionKind = visionKind;
             if (remote.SafetyVisionUrl is { } visionUrl) options.SafetyVisionUrl = visionUrl;
             if (remote.SafetyVisionModel is { } visionModel) options.SafetyVisionModel = visionModel.Trim();
+            if (remote.ServeFiles is { } serveFiles) options.ServeFiles = serveFiles;
             // Per extension: the machine's own lists for other extensions stay.
             if (remote.Parsers is { } parsers)
             {
@@ -45,6 +46,7 @@ namespace Nunam.Indexer.Management
             if (remote.SafetyVisionKind is not null) set.Add(nameof(IndexerOptions.SafetyVisionKind));
             if (remote.SafetyVisionUrl is not null) set.Add(nameof(IndexerOptions.SafetyVisionUrl));
             if (remote.SafetyVisionModel is not null) set.Add(nameof(IndexerOptions.SafetyVisionModel));
+            if (remote.ServeFiles is not null) set.Add(nameof(IndexerOptions.ServeFiles));
             if (remote.Parsers is not null) set.Add(nameof(IndexerOptions.Parsers));
             if (remote.OcrEngine is not null) set.Add(nameof(IndexerOptions.OcrEngine));
             if (remote.PdfRenderer is not null) set.Add(nameof(IndexerOptions.PdfRenderer));
