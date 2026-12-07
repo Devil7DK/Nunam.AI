@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleHelp, Search, X } from 'lucide-react';
-import type { SearchMode } from '@/api/nunam';
+import { faceImageUrl, type SearchMode } from '@/api/nunam';
 import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { parseQuery, removeFilter } from '@/lib/searchSyntax';
@@ -16,6 +16,7 @@ const syntax: [string, string][] = [
   ['described:no  by:claude', 'with or without a description, or by model or provider'],
   ['modified:2024  modified:>2024-03-01', 'year, month or day; >, <, a..b'],
   ['size:>10mb  size:1mb..5mb', 'size; kb, mb, gb'],
+  ['person:Amma', 'photos of a person named on the People page; * allowed'],
   ['-path:/WhatsApp/', 'a leading - excludes'],
   ['path:"My Pictures"', 'quotes for spaces'],
 ];
@@ -112,7 +113,16 @@ export function SearchBar({ query, mode, onQueryChange, onModeChange }: Props) {
           {filters.map((f) => (
             <li key={f.raw} className="flex items-center gap-1 rounded-md border bg-muted/50 py-0.5 pr-1 pl-2 font-mono text-xs">
               <span className={f.negated ? 'text-destructive' : undefined}>{f.negated ? 'not ' : ''}{f.key}</span>
-              <span className="text-muted-foreground">{f.value}</span>
+              {f.key === 'face' ? (
+                <span className="flex items-center gap-1 font-sans text-muted-foreground">
+                  <img src={faceImageUrl(f.value, 48)} alt="" className="size-4 rounded-sm object-cover" />
+                  similar
+                </span>
+              ) : f.key === 'person' && /^[0-9a-f-]{36}$/i.test(f.value) ? (
+                <span className="font-sans text-muted-foreground">unnamed person</span>
+              ) : (
+                <span className="text-muted-foreground">{f.value}</span>
+              )}
               <button
                 type="button"
                 className="rounded p-0.5 text-muted-foreground hover:text-foreground"

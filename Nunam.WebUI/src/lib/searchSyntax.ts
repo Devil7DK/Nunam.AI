@@ -1,5 +1,5 @@
 /** Filter keys the server reads from the search box (Nunam.API/Services/SearchQuery). */
-export const filterKeys = ['path', 'name', 'rating', 'safety', 'type', 'ext', 'machine', 'described', 'by', 'modified', 'size'];
+export const filterKeys = ['path', 'name', 'rating', 'safety', 'type', 'ext', 'machine', 'described', 'by', 'modified', 'size', 'person', 'face'];
 
 export interface TypedFilter {
   key: string;

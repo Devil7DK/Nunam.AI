@@ -72,6 +72,8 @@ export interface FileDetails {
   canOpen: boolean;
   /** An Office document the server can convert to PDF for the preview. */
   canConvert: boolean;
+  /** Faces found in the preview, left to right. */
+  faces: FileFace[];
 }
 
 export interface MachineSummary {
@@ -106,11 +108,14 @@ export class ApiError extends Error {
   readonly status: number;
   /** Per-field validation messages, keyed by the request's camelCase field names. */
   readonly fieldErrors: Record<string, string[]>;
+  /** The response's JSON, when it had some. */
+  readonly body: unknown;
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string[]> = {}) {
+  constructor(status: number, message: string, fieldErrors: Record<string, string[]> = {}, body?: unknown) {
     super(message);
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.body = body;
   }
 }
 
@@ -137,8 +142,10 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`;
     let fieldErrors: Record<string, string[]> = {};
+    let body: unknown;
     try {
       const problem = await response.json();
+      body = problem;
       fieldErrors = problem.errors ?? {};
       const errors = Object.values(fieldErrors).flat().join(' ');
       message = errors || problem.detail || problem.title || message;
@@ -146,7 +153,7 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
       // Not a problem-details body; the status line is all there is.
     }
     if (response.status === 429) message = 'Too many attempts. Wait a minute and try again.';
-    throw new ApiError(response.status, message, fieldErrors);
+    throw new ApiError(response.status, message, fieldErrors, body);
   }
 
   if (response.status === 204) return undefined as T;
@@ -544,3 +551,50 @@ export interface SafetyTestResult {
 export const updateSafetyCheck = (body: SafetyCheckInput) => send<SafetyCheckSettings>('PUT', '/api/ai/safety-check', body);
 export const testSafetyCheck = () => send<SafetyTestResult>('POST', '/api/ai/safety-check/test');
 export const backfillSafetyCheck = () => send<{ queued: number }>('POST', '/api/ai/safety-check/backfill');
+
+/** A face in a file's preview: its box as fractions of the preview's width and height, and who it is. */
+export interface FileFace {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  personId: string | null;
+  personName: string | null;
+}
+
+export interface PersonSummary {
+  id: string;
+  name: string | null;
+  hidden: boolean;
+  /** Photos you can see with this person in them. */
+  faces: number;
+  coverFaceId: string;
+}
+
+export const faceImageUrl = (id: string, size = 160) => `/api/faces/${id}/image?size=${size}`;
+export const getPeople = (hidden = false, signal?: AbortSignal) =>
+  getJson<PersonSummary[]>(hidden ? '/api/people?hidden=true' : '/api/people', signal);
+/** Rejects with status 409 and the other person when the name is taken; merge them instead. */
+export const updatePerson = (id: string, update: { name?: string; hidden?: boolean }) => send('PUT', `/api/people/${id}`, update);
+export const mergePeople = (id: string, into: string) => send('POST', `/api/people/${id}/merge`, { into });
+/** Puts a face in a person by id, or by name (creating one if no one has it), or in none. */
+export const assignFace = (id: string, to: { personId?: string; name?: string }) => send<FileFace>('PUT', `/api/faces/${id}`, to);
+
+export interface FaceSettings {
+  enabled: boolean;
+  /** Why the AI worker can't find faces; null when it can or hasn't said. */
+  workerError: string | null;
+  workerReportedAt: string | null;
+  images: number;
+  scanned: number;
+  faces: number;
+  people: number;
+  named: number;
+  queue: { pending: number; processing: number; done: number; failed: number };
+}
+
+export const getFaceSettings = (signal?: AbortSignal) => getJson<FaceSettings>('/api/ai/faces', signal);
+export const saveFaceSettings = (enabled: boolean) => send<FaceSettings>('PUT', '/api/ai/faces', { enabled });
+export const backfillFaces = () => send<{ queued: number }>('POST', '/api/ai/faces/backfill');
+export const deleteFaces = () => send<FaceSettings>('DELETE', '/api/ai/faces');

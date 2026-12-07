@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Download, ExternalLink, FileText } from 'lucide-react';
-import { contentUrl, getFile, getFileText, pdfUrl, previewUrl, type FileDetails, type SearchResult } from '@/api/nunam';
+import { useEffect, useRef, useState } from 'react';
+import { Download, ExternalLink, FileText, Search, UserRound, UserX } from 'lucide-react';
+import { ApiError, assignFace, contentUrl, mergePeople, updatePerson, type PersonSummary, faceImageUrl, getFile, getFileText, pdfUrl, previewUrl, type FileFace, type FileDetails, type SearchResult } from '@/api/nunam';
 import { CopyPathButton } from '@/components/CopyPathButton';
 import { FileIcon } from '@/components/FileIcon';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBytes, formatDateTime } from '@/lib/format';
+import { personQuery } from '@/lib/people';
 import { safetyLabels } from '@/lib/safety';
 
 const metadataLabels: Record<string, string> = {
@@ -183,6 +186,102 @@ function MediaPlayer({ details }: { details: FileDetails }) {
   );
 }
 
+function FaceTile({ face, onHover, onSearch, onChanged }: {
+  face: FileFace;
+  onHover: (id: string | null) => void;
+  onSearch: (query: string) => void;
+  onChanged: (face: FileFace) => void;
+}) {
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState('');
+  const nameInput = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const assign = async (to: { name?: string }) => {
+    setError(null);
+    try {
+      onChanged(await assignFace(face.id, to));
+      setNaming(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save.');
+    }
+  };
+
+  /** Names the face's unnamed group as a whole; a name someone already has means the group is them. */
+  const nameGroup = async (personId: string, newName: string) => {
+    setError(null);
+    try {
+      await updatePerson(personId, { name: newName });
+      onChanged({ ...face, personName: newName });
+      setNaming(false);
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) {
+        setError(e instanceof Error ? e.message : 'Could not save.');
+        return;
+      }
+      const existing = e.body as PersonSummary;
+      try {
+        await mergePeople(personId, existing.id);
+        onChanged({ ...face, personId: existing.id, personName: existing.name });
+        setNaming(false);
+      } catch (merge) {
+        setError(merge instanceof Error ? merge.message : 'Could not merge.');
+      }
+    }
+  };
+
+  return (
+    <li className="w-20" onMouseEnter={() => onHover(face.id)} onMouseLeave={() => onHover(null)}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="block w-full text-left" title={face.personName ?? 'Unknown'}>
+            <img src={faceImageUrl(face.id, 160)} alt="" className="aspect-square w-full rounded-md border object-cover" loading="lazy" />
+            <span className={`mt-1 block truncate text-xs ${face.personName ? '' : 'text-muted-foreground'}`}>
+              {face.personName ?? (face.personId ? 'Unnamed' : 'Unknown')}
+            </span>
+          </button>
+        </DropdownMenuTrigger>
+        {/* The menu holds focus while open, so the name box it opens only gets it once the menu has closed. */}
+        <DropdownMenuContent
+          align="start"
+          className="min-w-52"
+          onCloseAutoFocus={(e) => {
+            if (!nameInput.current) return;
+            e.preventDefault();
+            nameInput.current.focus();
+          }}
+        >
+          <DropdownMenuItem onSelect={() => onSearch(`face:${face.id}`)}><Search />Similar faces</DropdownMenuItem>
+          {face.personId && (
+            <DropdownMenuItem onSelect={() => onSearch(personQuery({ id: face.personId!, name: face.personName }))}>
+              <UserRound />All photos of {face.personName ?? 'this person'}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setNaming(true)}><UserRound />{face.personName ? 'Someone else…' : 'Name this person…'}</DropdownMenuItem>
+          {face.personId && <DropdownMenuItem onSelect={() => void assign({})}><UserX />Not {face.personName ?? 'this person'}</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {naming && (
+        <form
+          className="mt-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const typed = name.trim();
+            if (!typed) return;
+            if (face.personId && !face.personName) void nameGroup(face.personId, typed);
+            else void assign({ name: typed });
+          }}
+        >
+          <Input ref={nameInput} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setNaming(false)}
+            onBlur={() => !name.trim() && setNaming(false)} placeholder="Name" maxLength={100} className="h-7 px-1.5 text-xs" />
+        </form>
+      )}
+      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+    </li>
+  );
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
@@ -192,8 +291,13 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function PreviewModal({ result, onClose }: { result: SearchResult | null; onClose: () => void }) {
+export function PreviewModal({ result, onClose, onSearch }: {
+  result: SearchResult | null;
+  onClose: () => void;
+  onSearch: (query: string) => void;
+}) {
   const [loaded, setLoaded] = useState<{ id: string; details: FileDetails | null; error: string | null } | null>(null);
+  const [hoverFace, setHoverFace] = useState<string | null>(null);
 
   useEffect(() => {
     if (!result) return;
@@ -254,11 +358,20 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
               {details && <PdfViewer key={details.id} details={details} />}
               {details && <DocumentPreview key={details.id} details={details} />}
               {result.hasPreview && !(details && showsFile(details)) && (
-                <img
-                  src={previewUrl(result.id, 1024)}
-                  alt={details?.description ?? result.fileName}
-                  className="mx-auto mb-4 max-h-[50vh] rounded-md border object-contain"
-                />
+                <div className="relative mx-auto mb-4 w-fit">
+                  <img
+                    src={previewUrl(result.id, 1024)}
+                    alt={details?.description ?? result.fileName}
+                    className="block max-h-[50vh] rounded-md border object-contain"
+                  />
+                  {details?.faces.filter((f) => f.id === hoverFace).map((f) => (
+                    <span
+                      key={f.id}
+                      className="pointer-events-none absolute rounded-sm border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.6)]"
+                      style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.width * 100}%`, height: `${f.height * 100}%` }}
+                    />
+                  ))}
+                </div>
               )}
 
               {error && <p className="text-sm text-destructive">{error}</p>}
@@ -272,6 +385,24 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
 
               {details && (
                 <div className="space-y-5">
+                  {details.faces.length > 0 && (
+                    <section>
+                      <h3 className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">People</h3>
+                      <ul className="flex flex-wrap gap-3">
+                        {details.faces.map((face) => (
+                          <FaceTile
+                            key={face.id}
+                            face={face}
+                            onHover={setHoverFace}
+                            onSearch={onSearch}
+                            onChanged={(changed) => setLoaded((l) => l?.details
+                              ? { ...l, details: { ...l.details, faces: l.details.faces.map((x) => (x.id === changed.id ? changed : x)) } }
+                              : l)}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  )}
                   {details.description && (
                     <section>
                       <h3 className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">What it shows</h3>

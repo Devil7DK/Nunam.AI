@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Server, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Server, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { getMachines, getStatus, type IndexStatus, type MachineSummary, type SearchResult } from '@/api/nunam';
 import { useAuth } from '@/auth/context';
 import { AIPage } from '@/components/ai/AIPage';
@@ -7,6 +7,7 @@ import { AccountMenu } from '@/components/AccountMenu';
 import { FilterPanel } from '@/components/FilterPanel';
 import { IndexStatusDialog } from '@/components/IndexStatusDialog';
 import { MachinesPage } from '@/components/machines/MachinesPage';
+import { PeoplePage } from '@/components/people/PeoplePage';
 import { PreviewModal } from '@/components/PreviewModal';
 import { SearchBar } from '@/components/SearchBar';
 import { SearchResults } from '@/components/SearchResults';
@@ -65,9 +66,18 @@ export default function App() {
     };
   }, []);
 
+  const searchFor = (q: string) => {
+    navigate('/');
+    setFilters({ q });
+  };
+
   const activeFilters = [filters.type, filters.machine, filters.ext, filters.from, filters.to, filters.described, filters.safety].filter(Boolean).length;
   const headerActions = (
     <>
+      <Button variant="ghost" size="sm" onClick={() => navigate('/people')} aria-current={route.page === 'people' ? 'page' : undefined}>
+        <Users />
+        <span className="hidden sm:inline">People</span>
+      </Button>
       <Button variant="ghost" size="sm" onClick={() => navigate('/machines')} aria-current={route.page === 'machines' ? 'page' : undefined}>
         <Server />
         <span className="hidden sm:inline">Machines</span>
@@ -83,7 +93,7 @@ export default function App() {
     </>
   );
 
-  if (route.page === 'machines' || route.page === 'ai') {
+  if (route.page === 'machines' || route.page === 'ai' || route.page === 'people') {
     return (
       <div className="min-h-svh bg-background text-foreground">
         <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -95,6 +105,8 @@ export default function App() {
         </header>
         {route.page === 'machines'
           ? <MachinesPage machineId={route.machineId} onNavigate={navigate} />
+          : route.page === 'people'
+            ? <PeoplePage onSearch={searchFor} />
           : user.role === 'admin'
             ? <AIPage onNavigate={(path) => { window.location.href = path; }} />
             : <p className="mx-auto max-w-4xl px-4 py-6 text-sm text-muted-foreground">Only admins can see the AI settings.</p>}
@@ -149,7 +161,7 @@ export default function App() {
         </main>
       </div>
 
-      <PreviewModal result={open} onClose={() => setOpen(null)} />
+      <PreviewModal result={open} onClose={() => setOpen(null)} onSearch={(q) => { setOpen(null); setFilters({ q }); }} />
       {status && <IndexStatusDialog status={status} open={showStatus} onOpenChange={setShowStatus} />}
     </div>
   );
