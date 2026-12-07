@@ -846,8 +846,11 @@ From the first full security audit (2026-11-20; report kept outside the repo). S
 
 ### Phase 16 — Playing and downloading files
 - [x] Files relayed through the API — the indexer's `FileServeWorker` keeps a long poll open on `GET /api/agent/indexer/file-reads` (held 25 s) and uploads each requested range of at most 8 MB, after the same `IndexScope` check parsing uses. `FileRelay` streams the upload on to the browser without buffering it. `GET /api/files/{id}/content` takes one byte Range (suffix ranges included, 416 past the end), fetches as many chunks as it needs, and plays audio and video inline; everything else, and anything with `download=true`, is an attachment. A machine counts as serving while it polls, and stops counting as soon as its poll drops
-- [x] `Indexer:ServeFiles` (on by default, settable from the UI): off, and the indexer never polls, so the UI shows neither player nor download
+- [x] `Indexer:ServeFiles` (on by default, settable from the UI): off, and the indexer never polls, so the UI shows no player, PDF viewer or download
 - [x] Preview player for MP4, M4V, WebM, Ogv, MOV, MKV, MP3, M4A, AAC, Ogg, Opus, FLAC, WAV and WebA; other formats get a note and the download button. No transcoding yet. Checked on the dev stack: a 30 MB MP4 downloaded through four chunks with a matching SHA-256, ranges in the middle and at the end and a suffix range returned the right bytes, the video and MP3 played and seeked in Chrome, the AVI showed the download note, and with `ServeFiles` off the endpoint answered 503
+- [x] PDFs open in the preview — `/content` serves `application/pdf` inline, with `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN` on that response only, so the preview frames it in the browser's own PDF viewer; there is also an open-in-a-new-tab button. Checked on the dev stack: a 12-page PDF showed every page in Chrome's viewer
+- [x] Whole extracted text — `GET /api/files/{id}/text` returns all of it as plain text from the database, so it works with the machine offline; the preview's *Show all* loads it in place of the first 20,000 characters
+- [ ] Office documents in the preview (Word, Excel, PowerPoint)
 
 ### Rollout — after features, testing and review are done
 

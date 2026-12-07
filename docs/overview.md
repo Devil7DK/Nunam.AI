@@ -21,7 +21,7 @@ The indexer reads files where they are and never copies them. It sends the serve
 - for images, scanned PDFs and videos, one preview image of at most 1568 pixels on its longest side;
 - details such as page count, camera model, GPS position or song title.
 
-Opening a result shows that preview and text. The file itself stays on its computer until someone plays or downloads it: then the indexer reads just the part asked for and sends it through the server to that browser, and the server keeps none of it. Video and audio in formats browsers play (MP4, WebM, MP3, M4A, Ogg, FLAC, WAV) play in the preview; any file can be downloaded. Turn off *Play and download files from the UI* in a machine's settings (`Indexer:ServeFiles`) and its files are never read for anyone.
+Opening a result shows that preview and text. The file itself stays on its computer until someone plays or downloads it: then the indexer reads just the part asked for and sends it through the server to that browser, and the server keeps none of it. Video and audio in formats browsers play (MP4, WebM, MP3, M4A, Ogg, FLAC, WAV) play in the preview, PDFs open in the browser's own viewer, and any file can be downloaded. Turn off *Play and download files from the UI* in a machine's settings (`Indexer:ServeFiles`) and its files are never read for anyone.
 
 ## Searching
 
