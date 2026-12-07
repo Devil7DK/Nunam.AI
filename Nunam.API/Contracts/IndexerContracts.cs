@@ -61,4 +61,7 @@ namespace Nunam.API.Contracts
     public record IndexerLogInfo(Guid Id, DateTimeOffset At, LogLevel Level, string Category, string Message, string? Exception);
 
     public record SendIndexerCommandRequest(string? Kind);
+
+    /// <param name="Queued">Images queued to be parsed again.</param>
+    public record ReparseResult(int Queued);
 }
