@@ -40,7 +40,7 @@ namespace Nunam.Indexer
         public int MaxFileSizeMb { get; set; } = 32;
 
         /// <summary>Images larger than this get metadata only: no OCR, no preview, no describe.</summary>
-        public int MaxPreviewMb { get; set; } = 8;
+        public int MaxPreviewMb { get; set; } = 32;
 
         /// <summary>Previews are scaled down so their longer edge is at most this many pixels.</summary>
         public int PreviewMaxEdgePx { get; set; } = 1568;
