@@ -7,7 +7,7 @@ The stack is `compose.yaml` beside this file. Its settings are in `.env`, which 
 | `nunam-ui` | the web UI, and the proxy to the API | `UI_HTTPS_PORT` (3443) and `UI_PORT` (3000, http) on the LAN |
 | `postgres` | the index: files, text, previews, vectors, accounts | inside the stack only, TLS only |
 | `nunam-api` | search, previews, sign-in, and what indexers and the AI worker call | inside the stack only, through `nunam-ui` |
-| `nunam-aiworker` | describes images with the providers on the AI page, and embeds files with the Ollama server | nowhere; it takes jobs from the API |
+| `nunam-aiworker` | describes images with the providers on the AI page, embeds files with the Ollama server, and finds faces | nowhere; it takes jobs from the API |
 | `gotenberg` | converts Office documents to PDF when someone loads a preview (LibreOffice, about 840 MB of image) | the API only, on a network with no way out |
 | `migrations` | applies the schema, then exits | nowhere |
 
@@ -34,6 +34,18 @@ The `postgres/` scripts run once, when the data volume is created: `10-roles.sh`
 ## Adding a machine
 
 Copy the indexer packages (`nunam-indexer-<version>-x64.msi`, `nunam-indexer_<version>_amd64.deb`, `nunam-indexer-<version>-1.x86_64.rpm`, attached to each [release](https://github.com/Devil7DK/Nunam.AI/releases)) into `packages/` beside this file; the newest of each is offered. Then, in the web UI, *Machines* → *Add machine* shows the command to run on the machine. *Adding a machine to the index* in the Nunam docs has the rest.
+
+## Turning on faces
+
+Faces need InsightFace's buffalo_l models, which aren't shipped: their licence allows non-commercial research use only. Download `buffalo_l.zip` from the [InsightFace v0.7 release](https://github.com/deepinsight/insightface/releases/tag/v0.7) and put two of its files in `models/faces/` beside this file:
+
+```sh
+mkdir -p models/faces
+unzip -j buffalo_l.zip det_10g.onnx w600k_r50.onnx -d models/faces
+docker compose restart nunam-aiworker
+```
+
+The worker checks their hashes and looks for them again every five minutes. Then turn faces on in the web UI under *AI* → *Faces*, and queue the images already indexed with *Find faces in existing images*.
 
 ## Updating
 

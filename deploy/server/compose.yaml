@@ -94,6 +94,9 @@ services:
       AI__BaseUrl: ${AI_BASE_URL}
       AI__EmbeddingModel: ${AI_EMBEDDING_MODEL}
       TZ: ${TZ}
+    volumes:
+      # InsightFace's det_10g.onnx and w600k_r50.onnx, for faces. Their licence keeps them out of the image.
+      - ./models/faces:/app/models/faces:ro
     depends_on:
       - nunam-api
 

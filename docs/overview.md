@@ -8,7 +8,7 @@ Nunam finds files on every computer in your home by what is in them: the words i
 |---|---|---|
 | **Indexer** | each computer with files (Windows, Linux) | Scans the folders you choose, watches them for changes, and reads each file locally: text from PDFs, Office files and plain text, OCR of images and scanned pages, tags of songs, details of videos and photos. Sends what it finds to the server. |
 | **Database** | the server | Postgres with pgvector. Holds the extracted text, file details, a scaled-down preview of each image, and the vectors used for search by meaning. |
-| **AI worker** | the server | Sends each preview to a vision model for a short description, then turns the text and description into a vector with an embedding model. |
+| **AI worker** | the server | Sends each preview to a vision model for a short description, then turns the text and description into a vector with an embedding model. Once turned on, also finds the faces in each preview and groups them into people. |
 | **Ollama** | a machine with a GPU | Runs the two models. Any Ollama server on your network works, or an OpenAI-compatible one such as LM Studio. |
 | **API and web UI** | the server | Search, previews, accounts and sharing, and the *Machines* page to add machines and see each indexer's status, logs and settings. Indexers and the AI worker reach the database only through the API. |
 
@@ -47,8 +47,15 @@ Filters can be typed along with the words; the box shows each as a chip, and the
 | `described:no`, `by:claude` | files with or without an AI description, or described by a model or provider |
 | `modified:2024`, `modified:2024-03`, `modified:>2024-03-01`, `modified:2023..2024` | modified in a year, month or day, after or before one, or between two |
 | `size:>10mb`, `size:1mb..5mb` | size, in b, kb, mb, gb or tb |
+| `person:Amma`, `person:"Amma Appa"` | photos of someone named on the *People* page; `*` allowed |
 
 A leading `-` excludes (`-path:/WhatsApp/`), and quotes keep spaces in a value (`path:"My Pictures"`). Different filters must all match; the same filter twice matches either value. Filters alone, without words, list the matching files newest first. `beach rating:safe path:/Pictures/ -path:/WhatsApp/` finds beach photos rated safe under Pictures, outside WhatsApp folders.
+
+## People
+
+With faces turned on (*AI* → *Faces*), the AI worker finds the faces in every image and video preview on its own CPU, using InsightFace's buffalo_l models, which the server's owner adds because their licence allows non-commercial use only. Faces that look alike are grouped into people once the same face turns up in three photos. The *People* page lists them: name someone, hide strangers, or give two people the same name to merge them. A file's preview shows its faces; pick one to find similar faces, see all photos of that person, or put the face in someone else.
+
+Names are shared by everyone on the server, but each person sees only faces in files on machines they can search. *Delete all faces* on the AI page forgets every face and name.
 
 ## Who sees what
 
