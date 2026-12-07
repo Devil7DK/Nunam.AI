@@ -27,7 +27,10 @@ namespace Nunam.API.Endpoints
                 .WithSummary("The stored preview image; pass size to get a thumbnail whose longer edge is at most that many pixels.");
             files.MapGet("/{id:guid}/content", GetContentAsync)
                 .WithName("GetContent")
-                .WithSummary("The file itself, read from its machine; takes a Range. Audio and video play inline, the rest downloads, as does everything with download=true.");
+                .WithSummary("The file itself, read from its machine; takes a Range. Audio, video and PDFs open inline, the rest downloads, as does everything with download=true.");
+            files.MapGet("/{id:guid}/text", GetTextAsync)
+                .WithName("GetText")
+                .WithSummary("All the text extracted from the file, as plain text.");
             return app;
         }
 
@@ -109,7 +112,8 @@ namespace Nunam.API.Endpoints
                 }
 
                 var contentType = ContentTypes.TryGetContentType(file.FileName, out var known) ? known : "application/octet-stream";
-                var inline = download != true && (contentType.StartsWith("audio/") || contentType.StartsWith("video/"));
+                var isPdf = contentType == "application/pdf";
+                var inline = download != true && (contentType.StartsWith("audio/") || contentType.StartsWith("video/") || isPdf);
                 var response = http.Response;
                 response.StatusCode = range is null ? StatusCodes.Status200OK : StatusCodes.Status206PartialContent;
                 response.ContentType = inline ? contentType : "application/octet-stream";
@@ -117,6 +121,12 @@ namespace Nunam.API.Endpoints
                 response.Headers.AcceptRanges = "bytes";
                 if (range is not null) response.Headers.ContentRange = $"bytes {start}-{end}/{total}";
                 response.Headers.CacheControl = "private, no-store";
+                if (inline && isPdf)
+                {
+                    // The preview frames it. Browsers show PDFs in their own viewer, so the page itself still loads nothing.
+                    response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'self'";
+                    response.Headers.XFrameOptions = "SAMEORIGIN";
+                }
                 response.Headers.ContentDisposition = new ContentDispositionHeaderValue(inline ? "inline" : "attachment")
                 {
                     FileNameStar = file.FileName,
@@ -148,6 +158,17 @@ namespace Nunam.API.Endpoints
                     }
                 }
             }
+        }
+
+        private static async Task<IResult> GetTextAsync(
+            Guid id, ClaimsPrincipal user, MachineScope scope, NunamDbContext db, CancellationToken cancellationToken)
+        {
+            var machineIds = await scope.VisibleMachineIdsAsync(user, cancellationToken);
+            var file = await db.Files
+                .Where(f => f.Id == id && (machineIds == null || machineIds.Contains(f.MachineId)))
+                .Select(f => new { f.Content })
+                .FirstOrDefaultAsync(cancellationToken);
+            return file is null ? TypedResults.NotFound() : TypedResults.Text(file.Content ?? "", "text/plain; charset=utf-8");
         }
 
         /// <summary>Passes the chunk on; false when the upload ended early.</summary>

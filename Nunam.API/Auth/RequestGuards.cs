@@ -26,7 +26,7 @@ namespace Nunam.API.Auth
             await next();
         });
 
-        /// <summary>The API only returns JSON and images, so nothing it serves needs to run, load or be framed.</summary>
+        /// <summary>Nothing the API serves needs to run, load or be framed; only PDFs opened inline relax the framing.</summary>
         public static IApplicationBuilder UseApiSecurityHeaders(this IApplicationBuilder app) => app.Use((http, next) =>
         {
             var headers = http.Response.Headers;
