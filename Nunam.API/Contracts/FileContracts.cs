@@ -27,7 +27,8 @@ namespace Nunam.API.Contracts
         ImageSafety? Safety,
         SafetySource? SafetySource,
         float? SafetyScore,
-        bool CanOpen);
+        bool CanOpen,
+        bool CanConvert);
 
     public record MachineSummary(
         Guid Id,

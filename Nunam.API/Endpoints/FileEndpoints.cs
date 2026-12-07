@@ -28,6 +28,9 @@ namespace Nunam.API.Endpoints
             files.MapGet("/{id:guid}/content", GetContentAsync)
                 .WithName("GetContent")
                 .WithSummary("The file itself, read from its machine; takes a Range. Audio, video and PDFs open inline, the rest downloads, as does everything with download=true.");
+            files.MapGet("/{id:guid}/pdf", GetPdfAsync)
+                .WithName("GetPdf")
+                .WithSummary("An Office document converted to PDF for the preview. Errors are short plain text, since they show in the preview's frame.");
             files.MapGet("/{id:guid}/text", GetTextAsync)
                 .WithName("GetText")
                 .WithSummary("All the text extracted from the file, as plain text.");
@@ -35,7 +38,8 @@ namespace Nunam.API.Endpoints
         }
 
         private static async Task<Results<Ok<FileDetails>, NotFound>> GetFileAsync(
-            Guid id, ClaimsPrincipal user, MachineScope scope, NunamDbContext db, FileRelay relay, CancellationToken cancellationToken)
+            Guid id, ClaimsPrincipal user, MachineScope scope, NunamDbContext db, FileRelay relay, DocumentConverter converter,
+            CancellationToken cancellationToken)
         {
             var machineIds = await scope.VisibleMachineIdsAsync(user, cancellationToken);
             var file = await db.Files
@@ -62,7 +66,8 @@ namespace Nunam.API.Endpoints
                 file.DescriptionModel, file.DescriptionProvider, file.DescribedAt,
                 file.Metadata is null ? null : JsonDocument.Parse(file.Metadata).RootElement.Clone(),
                 file.Content, file.ContentLength, file.ContentLength > MaxContentChars,
-                file.HasPreview, file.HasEmbedding, file.Safety, file.SafetySource, file.SafetyScore, relay.IsServing(file.MachineId)));
+                file.HasPreview, file.HasEmbedding, file.Safety, file.SafetySource, file.SafetyScore, relay.IsServing(file.MachineId),
+                relay.IsServing(file.MachineId) && converter.CanConvert(file.Extension, file.SizeBytes)));
         }
 
         private static async Task GetContentAsync(
@@ -121,12 +126,7 @@ namespace Nunam.API.Endpoints
                 response.Headers.AcceptRanges = "bytes";
                 if (range is not null) response.Headers.ContentRange = $"bytes {start}-{end}/{total}";
                 response.Headers.CacheControl = "private, no-store";
-                if (inline && isPdf)
-                {
-                    // The preview frames it. Browsers show PDFs in their own viewer, so the page itself still loads nothing.
-                    response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'self'";
-                    response.Headers.XFrameOptions = "SAMEORIGIN";
-                }
+                if (inline && isPdf) AllowFraming(response);
                 response.Headers.ContentDisposition = new ContentDispositionHeaderValue(inline ? "inline" : "attachment")
                 {
                     FileNameStar = file.FileName,
@@ -158,6 +158,102 @@ namespace Nunam.API.Endpoints
                     }
                 }
             }
+        }
+
+        /// <summary>The preview frames PDFs. Browsers show them in their own viewer, so the page itself still loads nothing.</summary>
+        private static void AllowFraming(HttpResponse response)
+        {
+            response.Headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'self'";
+            response.Headers.XFrameOptions = "SAMEORIGIN";
+        }
+
+        private static async Task GetPdfAsync(
+            Guid id, HttpContext http, ClaimsPrincipal user, MachineScope scope, NunamDbContext db, FileRelay relay,
+            DocumentConverter converter, ILogger<DocumentConverter> logger, CancellationToken cancellationToken)
+        {
+            var response = http.Response;
+            AllowFraming(response);
+            response.Headers.CacheControl = "private, no-store";
+
+            var machineIds = await scope.VisibleMachineIdsAsync(user, cancellationToken);
+            var file = await db.Files
+                .Where(f => f.Id == id && (machineIds == null || machineIds.Contains(f.MachineId)))
+                .Select(f => new { f.MachineId, f.Path, f.FileName, f.Extension, f.SizeBytes })
+                .FirstOrDefaultAsync(cancellationToken);
+            if (file is null || !converter.CanConvert(file.Extension, file.SizeBytes))
+            {
+                await WriteMessageAsync(response, StatusCodes.Status404NotFound, "This file has no document preview.", cancellationToken);
+                return;
+            }
+
+            // LibreOffice needs the whole file, so it is gathered in a temporary file that goes away with the request.
+            await using var copy = new FileStream(
+                Path.Combine(Path.GetTempPath(), "nunam-" + Guid.NewGuid().ToString("n")), FileMode.CreateNew, FileAccess.ReadWrite,
+                FileShare.None, 81920, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+            try
+            {
+                for (long position = 0, total = long.MaxValue; position < total;)
+                {
+                    using var chunk = await relay.ReadAsync(file.MachineId, file.Path, position, FileRelay.ChunkBytes, cancellationToken);
+                    total = chunk.FileLength;
+                    if (total > converter.MaxFileBytes)
+                    {
+                        await WriteMessageAsync(response, StatusCodes.Status413PayloadTooLarge,
+                            $"This file is over {converter.MaxFileBytes / (1024 * 1024)} MB, too large to preview. Download it to open it.", cancellationToken);
+                        return;
+                    }
+                    if ((chunk.Length == 0 && position < total) || !await CopyAsync(chunk, copy, cancellationToken))
+                    {
+                        await WriteMessageAsync(response, StatusCodes.Status502BadGateway, "The file's machine stopped sending it. Try again.", cancellationToken);
+                        return;
+                    }
+                    position += chunk.Length;
+                }
+            }
+            catch (FileRelayException ex)
+            {
+                await WriteMessageAsync(response, ex.StatusCode, ex.Message, cancellationToken);
+                return;
+            }
+
+            copy.Position = 0;
+            HttpResponseMessage pdf;
+            try
+            {
+                pdf = await converter.ConvertAsync(copy, file.Extension!, cancellationToken);
+            }
+            catch (HttpRequestException ex)
+            {
+                logger.LogWarning(ex, "Couldn't convert {Path} to PDF", file.Path);
+                await WriteMessageAsync(response, StatusCodes.Status502BadGateway,
+                    "Couldn't make a preview of this document. Download it to open it.", cancellationToken);
+                return;
+            }
+
+            using (pdf)
+            {
+                response.ContentType = "application/pdf";
+                response.ContentLength = pdf.Content.Headers.ContentLength;
+                response.Headers.ContentDisposition = new ContentDispositionHeaderValue("inline")
+                {
+                    FileNameStar = Path.GetFileNameWithoutExtension(file.FileName) + ".pdf",
+                }.ToString();
+                try
+                {
+                    await pdf.Content.CopyToAsync(response.Body, cancellationToken);
+                }
+                catch (IOException)
+                {
+                    http.Abort();
+                }
+            }
+        }
+
+        private static async Task WriteMessageAsync(HttpResponse response, int statusCode, string message, CancellationToken cancellationToken)
+        {
+            response.StatusCode = statusCode;
+            response.ContentType = "text/plain; charset=utf-8";
+            await response.WriteAsync(message, cancellationToken);
         }
 
         private static async Task<IResult> GetTextAsync(
