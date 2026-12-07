@@ -70,6 +70,8 @@ export interface FileDetails {
   safetyScore: number | null;
   /** Whether the file's machine is sending files now, so it can be played or downloaded. */
   canOpen: boolean;
+  /** An Office document the server can convert to PDF for the preview. */
+  canConvert: boolean;
 }
 
 export interface MachineSummary {
@@ -179,6 +181,8 @@ export const previewUrl = (id: string, size?: number) =>
 
 export const contentUrl = (id: string, download = false) =>
   download ? `/api/files/${id}/content?download=true` : `/api/files/${id}/content`;
+
+export const pdfUrl = (id: string) => `/api/files/${id}/pdf`;
 
 export const MATCH_START = '';
 export const MATCH_END = '';

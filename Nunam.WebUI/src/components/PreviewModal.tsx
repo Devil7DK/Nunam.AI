@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Download, ExternalLink } from 'lucide-react';
-import { contentUrl, getFile, getFileText, previewUrl, type FileDetails, type SearchResult } from '@/api/nunam';
+import { Download, ExternalLink, FileText } from 'lucide-react';
+import { contentUrl, getFile, getFileText, pdfUrl, previewUrl, type FileDetails, type SearchResult } from '@/api/nunam';
 import { CopyPathButton } from '@/components/CopyPathButton';
 import { FileIcon } from '@/components/FileIcon';
 import { Badge } from '@/components/ui/badge';
@@ -70,12 +70,44 @@ const isPdf = (details: FileDetails) => details.extension?.toLowerCase() === '.p
 const showsFile = (details: FileDetails) =>
   details.canOpen && ((details.fileType === 'video' && mediaKind(details.extension) !== null) || isPdf(details));
 
+const wide = (details: FileDetails | null) => !!details && ((details.canOpen && isPdf(details)) || details.canConvert);
+
 const cantOpen = "its machine is offline, or its settings don't let files be opened from the UI.";
+
+function PdfFrame({ src, title, waiting }: { src: string; title: string; waiting: string }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className="relative mb-4 h-[70vh] w-full">
+      {!loaded && (
+        <p className="absolute inset-0 flex items-center justify-center rounded-md border bg-muted/40 text-sm text-muted-foreground">
+          {waiting}
+        </p>
+      )}
+      <iframe src={src} title={title} onLoad={() => setLoaded(true)} className="size-full rounded-md border" />
+    </div>
+  );
+}
 
 function PdfViewer({ details }: { details: FileDetails }) {
   if (!isPdf(details)) return null;
   if (!details.canOpen) return <p className="mb-4 text-sm text-muted-foreground">Can't show the whole PDF here: {cantOpen}</p>;
-  return <iframe src={contentUrl(details.id)} title={details.fileName} className="mb-4 h-[70vh] w-full rounded-md border" />;
+  return <PdfFrame src={contentUrl(details.id)} title={details.fileName} waiting="Loading…" />;
+}
+
+/** Office documents are converted on the server, which takes a few seconds, so only on request. */
+function DocumentPreview({ details }: { details: FileDetails }) {
+  const [requested, setRequested] = useState(false);
+  if (!details.canConvert) return null;
+  if (requested) return <PdfFrame src={pdfUrl(details.id)} title={details.fileName} waiting="Making a preview…" />;
+  return (
+    <div className="mb-4 flex items-center gap-3 rounded-md border px-3 py-2.5">
+      <Button variant="outline" size="sm" onClick={() => setRequested(true)}>
+        <FileText />
+        Load preview
+      </Button>
+      <p className="text-sm text-muted-foreground">Shows the document as its pages look. The server converts it, which takes a few seconds.</p>
+    </div>
+  );
 }
 
 function FullText({ details }: { details: FileDetails }) {
@@ -187,7 +219,7 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
   return (
     <Dialog open={result !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className={`flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 ${details?.canOpen && isPdf(details) ? 'sm:max-w-5xl' : 'sm:max-w-3xl'}`}
+        className={`flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 ${wide(details) ? 'sm:max-w-5xl' : 'sm:max-w-3xl'}`}
       >
         {result && (
           <>
@@ -219,7 +251,8 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
 
             <div className="flex-1 overflow-y-auto px-5 py-4">
               {details && <MediaPlayer key={details.id} details={details} />}
-              {details && <PdfViewer details={details} />}
+              {details && <PdfViewer key={details.id} details={details} />}
+              {details && <DocumentPreview key={details.id} details={details} />}
               {result.hasPreview && !(details && showsFile(details)) && (
                 <img
                   src={previewUrl(result.id, 1024)}
