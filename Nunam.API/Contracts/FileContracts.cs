@@ -28,7 +28,8 @@ namespace Nunam.API.Contracts
         SafetySource? SafetySource,
         float? SafetyScore,
         bool CanOpen,
-        bool CanConvert);
+        bool CanConvert,
+        List<FileFace> Faces);
 
     public record MachineSummary(
         Guid Id,

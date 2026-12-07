@@ -21,7 +21,7 @@ namespace Nunam.API.Services
     {
         public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "path", "name", "rating", "safety", "type", "ext", "machine", "described", "by", "modified", "size",
+            "path", "name", "rating", "safety", "type", "ext", "machine", "described", "by", "modified", "size", "person", "face",
         };
 
         private SearchQuery(string text, List<QueryFilter> filters)
@@ -83,7 +83,8 @@ namespace Nunam.API.Services
         /// <paramref name="parameters"/>; <c>TRUE</c> without filters.
         /// </summary>
         /// <param name="errors">Problems with filter values, by the filter as typed.</param>
-        public string ToSql(List<NpgsqlParameter> parameters, out List<string> errors)
+        /// <param name="faceMatchDistance">How close a face must be to count for <c>face:</c>.</param>
+        public string ToSql(List<NpgsqlParameter> parameters, out List<string> errors, double faceMatchDistance = 0.5)
         {
             errors = [];
             var clauses = new List<string>();
@@ -93,7 +94,7 @@ namespace Nunam.API.Services
                 var positive = new List<string>();
                 foreach (var filter in group)
                 {
-                    var condition = Condition(filter, $"qf{index++}", parameters, out var error);
+                    var condition = Condition(filter, $"qf{index++}", parameters, faceMatchDistance, out var error);
                     if (error is not null)
                     {
                         errors.Add($"{filter.Raw}: {error}");
@@ -108,7 +109,7 @@ namespace Nunam.API.Services
             return clauses.Count == 0 ? "TRUE" : string.Join(" AND ", clauses);
         }
 
-        private static string? Condition(QueryFilter filter, string name, List<NpgsqlParameter> parameters, out string? error)
+        private static string? Condition(QueryFilter filter, string name, List<NpgsqlParameter> parameters, double faceMatchDistance, out string? error)
         {
             error = null;
             string Add(object value, NpgsqlDbType type)
@@ -156,6 +157,23 @@ namespace Nunam.API.Services
                     return Range(value, ParseDate, v => Add(v, NpgsqlDbType.TimestampTz), "f.file_modified_at", "a date such as 2024, 2024-03 or 2024-03-01, with >, <, or a range a..b", out error);
                 case "size":
                     return Range(value, ParseSize, v => Add(v, NpgsqlDbType.Bigint), "f.size_bytes", "a size such as 10mb, with >, <, or a range a..b", out error);
+                case "person":
+                    if (Guid.TryParse(value, out var personId))
+                    {
+                        return $"EXISTS (SELECT 1 FROM faces fa WHERE fa.file_id = f.id AND fa.person_id = {Add(personId, NpgsqlDbType.Uuid)})";
+                    }
+                    var wildcard = value.Contains('*') || value.Contains('?');
+                    return "EXISTS (SELECT 1 FROM faces fa JOIN people p ON p.id = fa.person_id WHERE fa.file_id = f.id AND p.name ILIKE "
+                        + Add(Like(value, wildcard, anchored: true), NpgsqlDbType.Text) + ")";
+                case "face":
+                    if (!Guid.TryParse(value, out var faceId))
+                    {
+                        error = "use the id of a face, from a file's preview.";
+                        return null;
+                    }
+                    // Exact rather than through the vector index, which returns too few rows without its own settings.
+                    return "f.id IN (SELECT fa.file_id FROM faces fa, faces q WHERE q.id = " + Add(faceId, NpgsqlDbType.Uuid)
+                        + " AND fa.embedding <=> q.embedding < " + Add(faceMatchDistance, NpgsqlDbType.Double) + ")";
                 default:
                     error = "unknown filter.";
                     return null;

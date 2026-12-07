@@ -60,6 +60,12 @@ namespace Nunam.API.Endpoints
 
             if (file is null) return TypedResults.NotFound();
 
+            var faces = await db.Faces
+                .Where(f => f.FileId == id)
+                .OrderBy(f => f.X)
+                .Select(f => new FileFace(f.Id, f.X, f.Y, f.Width, f.Height, f.PersonId, f.Person == null ? null : f.Person.Name))
+                .ToListAsync(cancellationToken);
+
             return TypedResults.Ok(new FileDetails(
                 file.Id, file.FileName, file.Path, file.Machine, file.FileType, file.Extension, file.SizeBytes,
                 file.FileCreatedAt, file.FileModifiedAt, file.IndexedAt, file.Description,
@@ -67,7 +73,7 @@ namespace Nunam.API.Endpoints
                 file.Metadata is null ? null : JsonDocument.Parse(file.Metadata).RootElement.Clone(),
                 file.Content, file.ContentLength, file.ContentLength > MaxContentChars,
                 file.HasPreview, file.HasEmbedding, file.Safety, file.SafetySource, file.SafetyScore, relay.IsServing(file.MachineId),
-                relay.IsServing(file.MachineId) && converter.CanConvert(file.Extension, file.SizeBytes)));
+                relay.IsServing(file.MachineId) && converter.CanConvert(file.Extension, file.SizeBytes), faces));
         }
 
         private static async Task GetContentAsync(

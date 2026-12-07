@@ -18,6 +18,7 @@ builder.Services.Configure<SearchOptions>(builder.Configuration.GetSection(Searc
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
 builder.Services.Configure<AgentOptions>(builder.Configuration.GetSection(AgentOptions.SectionName));
 builder.Services.Configure<DocumentPreviewOptions>(builder.Configuration.GetSection(DocumentPreviewOptions.SectionName));
+builder.Services.Configure<FaceOptions>(builder.Configuration.GetSection(FaceOptions.SectionName));
 var auth = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
 
 builder.Services.AddDbContext<NunamDbContext>(opt => opt
@@ -30,6 +31,8 @@ builder.Services.AddSingleton<SecretProtector>();
 builder.Services.AddHostedService<DescribeProviderSeeder>();
 builder.Services.AddSingleton<ThumbnailService>();
 builder.Services.AddSingleton<FileRelay>();
+builder.Services.AddSingleton<FaceWorkerStatus>();
+builder.Services.AddScoped<FaceGrouping>();
 builder.Services.AddHttpClient<DocumentConverter>(c => c.Timeout = TimeSpan.FromSeconds(90));
 builder.Services.AddMemoryCache(o => o.SizeLimit = 64 * 1024 * 1024);
 
@@ -101,6 +104,7 @@ app.MapUserEndpoints();
 app.MapMachineAccessEndpoints();
 app.MapSearchEndpoints();
 app.MapFileEndpoints();
+app.MapPeopleEndpoints();
 app.MapStatusEndpoints();
 app.MapIndexerEndpoints();
 app.MapEnrollmentEndpoints();

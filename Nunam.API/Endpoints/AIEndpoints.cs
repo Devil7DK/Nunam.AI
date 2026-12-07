@@ -27,6 +27,10 @@ namespace Nunam.API.Endpoints
             ai.MapPut("/safety-check", UpdateSafetyCheckAsync);
             ai.MapPost("/safety-check/test", TestSafetyCheckAsync);
             ai.MapPost("/safety-check/backfill", BackfillAsync);
+            ai.MapGet("/faces", GetFacesAsync);
+            ai.MapPut("/faces", UpdateFacesAsync);
+            ai.MapPost("/faces/backfill", BackfillFacesAsync);
+            ai.MapDelete("/faces", DeleteFacesAsync);
             return app;
         }
 
@@ -99,6 +103,81 @@ namespace Nunam.API.Endpoints
                         AND j.kind IN ('Classify', 'Describe') AND j.status IN ('Pending', 'Processing'))
                 """, cancellationToken);
             return TypedResults.Ok(new SafetyBackfillResult(queued));
+        }
+
+        private static async Task<FaceSettingsInfo> GetFacesAsync(NunamDbContext db, FaceWorkerStatus worker, CancellationToken cancellationToken)
+        {
+            var enabled = await db.FaceSettings.AnyAsync(s => s.Enabled, cancellationToken);
+            var images = db.Files.Where(f => f.PreviewImage != null && (f.FileType == FileType.Image || f.FileType == FileType.Video));
+            var jobs = await db.IndexJobs.Where(j => j.Kind == IndexJobKind.Faces)
+                .GroupBy(j => j.Status).Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.Status, g => g.Count, cancellationToken);
+            var report = worker.Last;
+            return new FaceSettingsInfo(
+                enabled, report?.Error, report?.At,
+                await images.CountAsync(cancellationToken),
+                await images.CountAsync(f => f.FacesScannedAt != null, cancellationToken),
+                await db.Faces.CountAsync(cancellationToken),
+                await db.People.CountAsync(cancellationToken),
+                await db.People.CountAsync(p => p.Name != null, cancellationToken),
+                new DescribeQueue(jobs.GetValueOrDefault(IndexJobStatus.Pending), jobs.GetValueOrDefault(IndexJobStatus.Processing),
+                    jobs.GetValueOrDefault(IndexJobStatus.Done), jobs.GetValueOrDefault(IndexJobStatus.Failed)));
+        }
+
+        private static async Task<FaceSettingsInfo> UpdateFacesAsync(
+            FaceSettingsRequest request, NunamDbContext db, FaceWorkerStatus worker, CancellationToken cancellationToken)
+        {
+            var settings = await db.FaceSettings.AsTracking().FirstOrDefaultAsync(cancellationToken);
+            if (settings is null)
+            {
+                settings = new FaceSettings();
+                db.FaceSettings.Add(settings);
+            }
+            settings.Enabled = request.Enabled;
+            await db.SaveChangesAsync(cancellationToken);
+            // Faces already found stay; turning faces off only stops looking for more.
+            if (!request.Enabled)
+            {
+                await db.IndexJobs.Where(j => j.Kind == IndexJobKind.Faces && j.Status == IndexJobStatus.Pending).ExecuteDeleteAsync(cancellationToken);
+            }
+            return await GetFacesAsync(db, worker, cancellationToken);
+        }
+
+        private static async Task<Results<Ok<FaceBackfillResult>, ValidationProblem>> BackfillFacesAsync(
+            NunamDbContext db, CancellationToken cancellationToken)
+        {
+            if (!await db.FaceSettings.AnyAsync(s => s.Enabled, cancellationToken))
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["enabled"] = ["Turn faces on first."] });
+            }
+            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+            var queued = await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO index_jobs (id, machine_id, path, kind, status, stage, attempts, created, last_modified)
+                SELECT gen_random_uuid(), f.machine_id, f.path, 'Faces', 'Pending', 'None', 0, now(), now()
+                FROM files f
+                WHERE f.preview_image IS NOT NULL AND f.faces_scanned_at IS NULL AND f.file_type IN ('Image', 'Video')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM index_jobs j
+                      WHERE j.machine_id = f.machine_id AND j.path = f.path
+                        AND j.kind = 'Faces' AND j.status IN ('Pending', 'Processing'))
+                """, cancellationToken);
+            return TypedResults.Ok(new FaceBackfillResult(queued));
+        }
+
+        /// <summary>Forgets every face and person, so faces can be turned off for good or found again from scratch.</summary>
+        private static async Task<FaceSettingsInfo> DeleteFacesAsync(NunamDbContext db, FaceWorkerStatus worker, CancellationToken cancellationToken)
+        {
+            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+            await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+            {
+                await db.IndexJobs.Where(j => j.Kind == IndexJobKind.Faces && j.Status == IndexJobStatus.Pending).ExecuteDeleteAsync(cancellationToken);
+                await db.Faces.ExecuteDeleteAsync(cancellationToken);
+                await db.People.ExecuteDeleteAsync(cancellationToken);
+                await db.Files.Where(f => f.FacesScannedAt != null)
+                    .ExecuteUpdateAsync(f => f.SetProperty(x => x.FacesScannedAt, (DateTimeOffset?)null), cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            return await GetFacesAsync(db, worker, cancellationToken);
         }
 
         private static async Task<Results<Ok<SafetyCheckInfo>, ValidationProblem>> UpdateSafetyCheckAsync(

@@ -25,10 +25,12 @@ namespace Nunam.API.Endpoints
             worker.MapGet("/describe-providers", DescribeProvidersAsync);
             worker.MapPost("/describe-providers/{id:guid}/status", ProviderStatusAsync);
             worker.MapGet("/safety-check", SafetyCheckAsync);
+            worker.MapPost("/faces/status", FaceStatus);
             return app;
         }
 
-        private static bool IsWorkerKind(IndexJobKind kind) => kind is IndexJobKind.Describe or IndexJobKind.Embed or IndexJobKind.Classify;
+        private static bool IsWorkerKind(IndexJobKind kind) =>
+            kind is IndexJobKind.Describe or IndexJobKind.Embed or IndexJobKind.Classify or IndexJobKind.Faces;
 
         /// <summary>
         /// Claims jobs with what the worker needs from each file: the preview to describe or rate, or the
@@ -40,6 +42,7 @@ namespace Nunam.API.Endpoints
             if (!IsWorkerKind(request.Kind)) return KindProblem();
 
             var describe = request.Kind is IndexJobKind.Describe or IndexJobKind.Classify;
+            var needsPreview = describe || request.Kind == IndexJobKind.Faces;
             var contentLimit = Math.Clamp(request.ContentCharLimit, 0, 100_000);
             List<IndexJob> jobs;
             if (describe && request.ProviderId is { } providerId)
@@ -70,8 +73,8 @@ namespace Nunam.API.Endpoints
                         f.FileName,
                         f.Extension,
                         f.Description,
-                        Content = describe || f.Content == null ? null : f.Content.Substring(0, contentLimit),
-                        PreviewImage = describe ? f.PreviewImage : null,
+                        Content = needsPreview || f.Content == null ? null : f.Content.Substring(0, contentLimit),
+                        PreviewImage = needsPreview ? f.PreviewImage : null,
                         f.Safety,
                         f.SafetySource,
                     })
@@ -207,7 +210,8 @@ namespace Nunam.API.Endpoints
         /// <c>Processing</c> (stale recovery took them back) are dropped.
         /// </summary>
         private static async Task<Results<NoContent, ValidationProblem>> CompleteAsync(
-            List<WorkerJobResult> results, NunamDbContext db, IOptions<AIOptions> ai, CancellationToken cancellationToken)
+            List<WorkerJobResult> results, NunamDbContext db, IOptions<AIOptions> ai, FaceGrouping faceGrouping,
+            CancellationToken cancellationToken)
         {
             var providerIds = results
                 .SelectMany(r => (r.EmptyAttempts ?? []).Append(r.Usage))
@@ -220,9 +224,11 @@ namespace Nunam.API.Endpoints
             var ids = results.Select(r => r.Id).ToList();
             var jobs = await db.IndexJobs.AsTracking()
                 .Where(j => ids.Contains(j.Id) && j.Status == IndexJobStatus.Processing
-                    && (j.Kind == IndexJobKind.Describe || j.Kind == IndexJobKind.Embed || j.Kind == IndexJobKind.Classify))
+                    && (j.Kind == IndexJobKind.Describe || j.Kind == IndexJobKind.Embed || j.Kind == IndexJobKind.Classify
+                        || j.Kind == IndexJobKind.Faces))
                 .ToDictionaryAsync(j => j.Id, cancellationToken);
             var queue = new JobQueue(db);
+            var newFaces = new List<Face>();
             var dimensions = ai.Value.EmbeddingDimensions;
 
             foreach (var result in results)
@@ -255,6 +261,15 @@ namespace Nunam.API.Endpoints
                                 break;
                             }
                         }
+                        else if (job.Kind == IndexJobKind.Faces)
+                        {
+                            if (result.Faces is not { } found)
+                            {
+                                Fail(job, "The worker sent no faces.");
+                                break;
+                            }
+                            newFaces.AddRange(await faceGrouping.ReplaceAsync(file, found, cancellationToken));
+                        }
                         else if (result.Embedding is { } vector && vector.Length == dimensions)
                         {
                             file.Embedding = new Vector(vector);
@@ -269,6 +284,7 @@ namespace Nunam.API.Endpoints
                         {
                             IndexJobKind.Describe => IndexJobStage.Describe,
                             IndexJobKind.Classify => IndexJobStage.Classify,
+                            IndexJobKind.Faces => IndexJobStage.Faces,
                             _ => IndexJobStage.Embed,
                         };
                         job.Error = null;
@@ -320,6 +336,7 @@ namespace Nunam.API.Endpoints
 
             // Not cancellable: the GPU time is spent; the results must land.
             await db.SaveChangesAsync(CancellationToken.None);
+            if (newFaces.Count > 0) await faceGrouping.GroupAsync(newFaces, CancellationToken.None);
             return TypedResults.NoContent();
         }
 
@@ -378,6 +395,12 @@ namespace Nunam.API.Endpoints
                 cancellationToken: cancellationToken));
         }
 
+        private static NoContent FaceStatus(WorkerFaceStatus status, FaceWorkerStatus faces)
+        {
+            faces.Set(status.Error is { Length: > 1000 } e ? e[..1000] : status.Error);
+            return TypedResults.NoContent();
+        }
+
         private static void Fail(IndexJob job, string error)
         {
             job.Status = IndexJobStatus.Failed;
@@ -385,6 +408,6 @@ namespace Nunam.API.Endpoints
         }
 
         private static ValidationProblem KindProblem() =>
-            TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use describe, embed or classify."] });
+            TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = ["Use describe, embed, classify or faces."] });
     }
 }

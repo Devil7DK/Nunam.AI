@@ -20,6 +20,7 @@ namespace Nunam.API.Services
         NunamDbContext db,
         IAIInferenceService ai,
         IOptions<SearchOptions> options,
+        IOptions<FaceOptions> faceOptions,
         ILogger<SearchService> logger)
     {
         /// <summary>The usual RRF constant; it damps how much the very top ranks dominate.</summary>
@@ -70,7 +71,7 @@ namespace Nunam.API.Services
                 new NpgsqlParameter("snippet_chars", NpgsqlDbType.Integer) { Value = SnippetSourceChars },
             ]);
 
-            var queryFilter = parsedQuery.ToSql(parameters, out var filterErrors);
+            var queryFilter = parsedQuery.ToSql(parameters, out var filterErrors, faceOptions.Value.MatchDistance);
             if (filterErrors.Count > 0) throw new SearchSyntaxException(string.Join(" ", filterErrors));
             var sql = (query.Length == 0 ? BrowseSql : SearchSql).Replace(QueryFilterSlot, "(" + queryFilter + ")");
 

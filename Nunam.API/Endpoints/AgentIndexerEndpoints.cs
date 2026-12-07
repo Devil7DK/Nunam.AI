@@ -434,6 +434,21 @@ namespace Nunam.API.Endpoints
                     new JobQueue(db).Enqueue(job.MachineId, job.Path, kind);
                 }
             }
+
+            // Faces belong to the preview they were found in.
+            if (!samePreview && db.Entry(file).State != EntityState.Added)
+            {
+                file.FacesScannedAt = null;
+                await db.Faces.Where(f => f.FileId == file.Id).ExecuteDeleteAsync(cancellationToken);
+            }
+            if (file.PreviewImage is not null && file.FacesScannedAt is null && file.FileType is FileType.Image or FileType.Video
+                && await db.FaceSettings.AnyAsync(s => s.Enabled, cancellationToken))
+            {
+                await db.IndexJobs
+                    .Where(j => j.MachineId == job.MachineId && j.Path == job.Path && j.Kind == IndexJobKind.Faces && j.Status == IndexJobStatus.Pending)
+                    .ExecuteDeleteAsync(cancellationToken);
+                new JobQueue(db).Enqueue(job.MachineId, job.Path, IndexJobKind.Faces);
+            }
         }
 
         /// <summary>
