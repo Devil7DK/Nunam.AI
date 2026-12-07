@@ -50,6 +50,21 @@ namespace Nunam.AIWorker
         /// <summary>Longest wait for the vision model's safety rating before the local classifier answers instead.</summary>
         public int SafetyCheckTimeoutSeconds { get; set; } = 120;
 
+        /// <summary>
+        /// Holds InsightFace's <c>det_10g.onnx</c> and <c>w600k_r50.onnx</c> (from buffalo_l); relative to the
+        /// program's folder. Their licence keeps them out of the image, so faces are found only once they're here.
+        /// </summary>
+        public string FaceModelFolder { get; set; } = "models/faces";
+
+        /// <summary>Faces jobs claimed per poll and analysed side by side, on the CPU.</summary>
+        public int FaceConcurrency { get; set; } = 2;
+
+        /// <summary>Detections the face detector is less sure of are dropped, 0 to 1.</summary>
+        public float FaceMinScore { get; set; } = 0.7f;
+
+        /// <summary>Faces narrower than this many pixels in the preview are dropped: too small to tell people apart.</summary>
+        public int FaceMinPixels { get; set; } = 40;
+
         /// <summary>Claims per job before a job that keeps stopping the worker is failed.</summary>
         public int MaxAttempts { get; set; } = 3;
     }

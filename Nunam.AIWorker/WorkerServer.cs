@@ -32,6 +32,9 @@ namespace Nunam.AIWorker
         public Task ReportProviderStatusAsync(Guid providerId, string? error, CancellationToken ct) =>
             http.SendAsync(HttpMethod.Post, Base + $"describe-providers/{providerId}/status", new DescribeProviderStatus(error), ct);
 
+        public Task ReportFaceStatusAsync(string? error, CancellationToken ct) =>
+            http.SendAsync(HttpMethod.Post, Base + "faces/status", new WorkerFaceStatus(error), ct);
+
         public Task<StaleRecovery> RecoverAsync(IndexJobKind kind, int staleMinutes, int maxAttempts, CancellationToken ct) =>
             http.SendAsync<StaleRecovery>(HttpMethod.Post, Base + "jobs/recover", new WorkerRecoverRequest(kind, staleMinutes, maxAttempts), ct);
     }

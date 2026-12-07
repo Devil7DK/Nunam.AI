@@ -26,6 +26,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<SafetyChecks>());
 builder.Services.AddHostedService<ClassifyWorker>();
 builder.Services.AddHostedService<DescribeWorker>();
 builder.Services.AddHostedService<EmbedWorker>();
+builder.Services.AddHostedService<FaceWorker>();
 
 var host = builder.Build();
 host.Run();
