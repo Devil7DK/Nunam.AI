@@ -399,6 +399,9 @@ export function getIndexerLogs(machineId: string, options: { level?: LogLevel; b
   if (options.limit) query.set('limit', String(options.limit));
   return getJson<IndexerLogEntry[]>(`/api/machines/${machineId}/indexer/logs?${query}`, signal);
 }
+/** Queues a machine's images without a preview to be parsed again, after its preview size limit went up. */
+export const reparseUnpreviewed = (machineId: string) =>
+  send<{ queued: number }>('POST', `/api/machines/${machineId}/indexer/reparse-unpreviewed`);
 export const sendIndexerCommand = (machineId: string, kind: IndexerCommandKind) =>
   send<IndexerCommandInfo>('POST', `/api/machines/${machineId}/indexer/commands`, { kind });
 export const saveIndexerSettings = (machineId: string, settings: RemoteIndexerSettings) =>

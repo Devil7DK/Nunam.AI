@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Link2, Pause, Play, Plus, RotateCcw, RotateCw, Share2, Trash2 } from 'lucide-react';
+import { ArrowLeft, ImageUp, Link2, Pause, Play, Plus, RotateCcw, RotateCw, Share2, Trash2 } from 'lucide-react';
 import {
   deleteMachine,
   getIndexer,
   getIndexers,
+  reparseUnpreviewed,
   sendIndexerCommand,
   type IndexerCommandKind,
   type IndexerDetails,
@@ -67,6 +68,7 @@ function MachineList({ machines, selected, onSelect }: {
 function Actions({ details, onSent }: { details: IndexerDetails; onSent: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const status = details.status;
   const remote = status?.remoteManagement ?? false;
   const failed = details.jobs.filter((j) => j.kind === 'parse' && j.status === 'failed').reduce((n, j) => n + j.count, 0);
@@ -98,7 +100,30 @@ function Actions({ details, onSent }: { details: IndexerDetails; onSent: () => v
       <Button variant="outline" size="sm" disabled={!remote || busy || failed === 0} title={off} onClick={() => send('retryFailed')}>
         <RotateCcw />{commandLabels.retryFailed}{failed > 0 && ` (${failed.toLocaleString()})`}
       </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={!remote || busy}
+        title={off ?? 'Parse images that got no preview again, after raising the largest image to preview. New previews are described and searched for faces like any other.'}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          setNotice(null);
+          try {
+            const { queued } = await reparseUnpreviewed(details.machineId);
+            setNotice(queued === 0 ? 'Every image has a preview or is already queued.' : `Queued ${queued.toLocaleString()} images to parse again.`);
+            onSent();
+          } catch (e) {
+            setError((e as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <ImageUp />Re-read images without a preview
+      </Button>
       {error && <p role="alert" className="w-full text-sm text-destructive">{error}</p>}
+      {notice && <p className="w-full text-sm text-muted-foreground">{notice}</p>}
       {remote && status && !status.online && (
         <p className="w-full text-xs text-muted-foreground">The indexer is offline; actions wait until it is back.</p>
       )}
