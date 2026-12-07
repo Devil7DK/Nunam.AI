@@ -56,9 +56,11 @@ services:
       AI__EmbeddingModel: ${AI_EMBEDDING_MODEL}
       # Encrypts describe providers' API keys in the database.
       Secrets__Key: ${NUNAM_SECRETS_KEY:-}
+      DocumentPreview__GotenbergUrl: http://gotenberg:3000
       TZ: ${TZ}
     volumes:
       - ./packages:/packages:ro
+    networks: [default, converter]
     depends_on:
       migrations:
         condition: service_completed_successfully
@@ -94,6 +96,33 @@ services:
       TZ: ${TZ}
     depends_on:
       - nunam-api
+
+  # Converts Office documents to PDF when someone asks for a preview. Documents are untrusted input, so
+  # its only network is one with no way out, LibreOffice fetches nothing, and macros stay off.
+  gotenberg:
+    image: gotenberg/gotenberg:9-libreoffice@sha256:b0f364e7dbb06901a48d3663dbd332d0f87d7cdfb45c024a01bba5bb771fdb62
+    container_name: nunam_gotenberg
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --api-disable-download-from
+      - --webhook-disable
+      - --libreoffice-deny-public-ips
+      - --libreoffice-deny-private-ips
+      - --api-timeout=60s
+      - --api-body-limit=64MB
+      # Kept under mem_limit, so a runaway document fails alone instead of taking the container down.
+      - --libreoffice-max-memory=1500MB
+      - --libreoffice-idle-shutdown-timeout=10m
+      - --log-level=warn
+    mem_limit: 2g
+    security_opt: [no-new-privileges:true]
+    networks: [converter]
+
+networks:
+  default: {}
+  converter:
+    internal: true
 
 volumes:
   pgdata:

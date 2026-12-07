@@ -8,6 +8,7 @@ The stack is `compose.yaml` beside this file. Its settings are in `.env`, which 
 | `postgres` | the index: files, text, previews, vectors, accounts | inside the stack only, TLS only |
 | `nunam-api` | search, previews, sign-in, and what indexers and the AI worker call | inside the stack only, through `nunam-ui` |
 | `nunam-aiworker` | describes images with the providers on the AI page, and embeds files with the Ollama server | nowhere; it takes jobs from the API |
+| `gotenberg` | converts Office documents to PDF when someone loads a preview (LibreOffice, about 840 MB of image) | the API only, on a network with no way out |
 | `migrations` | applies the schema, then exits | nowhere |
 
 Indexers on other machines reach the API through the UI's port, each with its own machine token; nothing else is published.
