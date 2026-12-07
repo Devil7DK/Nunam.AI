@@ -165,6 +165,12 @@ export function search(params: SearchParams, signal?: AbortSignal): Promise<Sear
 }
 
 export const getFile = (id: string, signal?: AbortSignal) => getJson<FileDetails>(`/api/files/${id}`, signal);
+export async function getFileText(id: string, signal?: AbortSignal): Promise<string> {
+  const response = await fetch(`/api/files/${id}/text`, { credentials: 'same-origin', signal });
+  if (response.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  if (!response.ok) throw new ApiError(response.status, `${response.status} ${response.statusText}`, {});
+  return response.text();
+}
 export const getMachines = (signal?: AbortSignal) => getJson<MachineSummary[]>('/api/machines', signal);
 export const getStatus = (signal?: AbortSignal) => getJson<IndexStatus>('/api/status', signal);
 

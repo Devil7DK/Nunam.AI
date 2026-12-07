@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
-import { contentUrl, getFile, previewUrl, type FileDetails, type SearchResult } from '@/api/nunam';
+import { Download, ExternalLink } from 'lucide-react';
+import { contentUrl, getFile, getFileText, previewUrl, type FileDetails, type SearchResult } from '@/api/nunam';
 import { CopyPathButton } from '@/components/CopyPathButton';
 import { FileIcon } from '@/components/FileIcon';
 import { Badge } from '@/components/ui/badge';
@@ -64,6 +64,53 @@ function mediaKind(extension: string | null): 'video' | 'audio' | null {
   return playableVideo.has(ext) ? 'video' : playableAudio.has(ext) ? 'audio' : null;
 }
 
+const isPdf = (details: FileDetails) => details.extension?.toLowerCase() === '.pdf';
+
+/** True when the preview shows the file itself, which makes the preview image redundant. */
+const showsFile = (details: FileDetails) =>
+  details.canOpen && ((details.fileType === 'video' && mediaKind(details.extension) !== null) || isPdf(details));
+
+const cantOpen = "its machine is offline, or its settings don't let files be opened from the UI.";
+
+function PdfViewer({ details }: { details: FileDetails }) {
+  if (!isPdf(details)) return null;
+  if (!details.canOpen) return <p className="mb-4 text-sm text-muted-foreground">Can't show the whole PDF here: {cantOpen}</p>;
+  return <iframe src={contentUrl(details.id)} title={details.fileName} className="mb-4 h-[70vh] w-full rounded-md border" />;
+}
+
+function FullText({ details }: { details: FileDetails }) {
+  const [text, setText] = useState<string | null>(null);
+  const [state, setState] = useState<'idle' | 'loading' | 'failed'>('idle');
+
+  const showAll = () => {
+    setState('loading');
+    getFileText(details.id)
+      .then((all) => {
+        setText(all);
+        setState('idle');
+      })
+      .catch(() => setState('failed'));
+  };
+
+  const shown = text ?? details.content;
+  return (
+    <section>
+      <h3 className="mb-1.5 flex items-baseline gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        Text{text === null && details.contentTruncated && ` (first ${details.content!.length.toLocaleString()} of ${details.contentLength.toLocaleString()} characters)`}
+        {text === null && details.contentTruncated && (
+          <Button variant="link" size="sm" className="h-auto p-0 text-xs normal-case" disabled={state === 'loading'} onClick={showAll}>
+            {state === 'loading' ? 'Loading…' : 'Show all'}
+          </Button>
+        )}
+        {state === 'failed' && <span className="normal-case text-destructive">Couldn't load the rest.</span>}
+      </h3>
+      <pre className="max-h-80 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+        {shown}
+      </pre>
+    </section>
+  );
+}
+
 function MediaPlayer({ details }: { details: FileDetails }) {
   const [failed, setFailed] = useState(false);
   const kind = mediaKind(details.extension);
@@ -73,7 +120,7 @@ function MediaPlayer({ details }: { details: FileDetails }) {
   if (!details.canOpen) {
     return (
       <p className="mb-4 text-sm text-muted-foreground">
-        Can't play this file here: its machine is offline, or its settings don't let files be opened from the UI.
+        Can't play this file here: {cantOpen}
       </p>
     );
   }
@@ -139,7 +186,9 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
 
   return (
     <Dialog open={result !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+      <DialogContent
+        className={`flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 ${details?.canOpen && isPdf(details) ? 'sm:max-w-5xl' : 'sm:max-w-3xl'}`}
+      >
         {result && (
           <>
             <DialogHeader className="border-b px-5 py-4 text-left">
@@ -151,6 +200,13 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
                 <Badge variant="outline" className="font-sans font-normal">{result.machine}</Badge>
                 <span className="truncate" title={result.path}>{result.path}</span>
                 <CopyPathButton path={result.path} />
+                {details?.canOpen && isPdf(details) && (
+                  <Button variant="ghost" size="icon-sm" asChild>
+                    <a href={contentUrl(result.id)} target="_blank" rel="noreferrer" aria-label="Open in a new tab" title="Open in a new tab">
+                      <ExternalLink />
+                    </a>
+                  </Button>
+                )}
                 {details?.canOpen && (
                   <Button variant="ghost" size="icon-sm" asChild>
                     <a href={contentUrl(result.id, true)} download aria-label="Download" title="Download">
@@ -163,7 +219,8 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
 
             <div className="flex-1 overflow-y-auto px-5 py-4">
               {details && <MediaPlayer key={details.id} details={details} />}
-              {result.hasPreview && !(details?.canOpen && details.fileType === 'video' && mediaKind(details.extension)) && (
+              {details && <PdfViewer details={details} />}
+              {result.hasPreview && !(details && showsFile(details)) && (
                 <img
                   src={previewUrl(result.id, 1024)}
                   alt={details?.description ?? result.fileName}
@@ -232,16 +289,7 @@ export function PreviewModal({ result, onClose }: { result: SearchResult | null;
                     </dl>
                   </section>
 
-                  {details.content && (
-                    <section>
-                      <h3 className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                        Text{details.contentTruncated && ` (first ${details.content.length.toLocaleString()} of ${details.contentLength.toLocaleString()} characters)`}
-                      </h3>
-                      <pre className="max-h-80 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-                        {details.content}
-                      </pre>
-                    </section>
-                  )}
+                  {details.content && <FullText key={details.id} details={details} />}
                 </div>
               )}
             </div>
