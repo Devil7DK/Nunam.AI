@@ -35,6 +35,10 @@ namespace Nunam.Core.Entities
         public string? Metadata { get; set; }
 
         public byte[]? PreviewImage { get; set; }
+
+        /// <summary>When the preview was last searched for faces; <c>null</c> if it never was, or changed since.</summary>
+        public DateTimeOffset? FacesScannedAt { get; set; }
+        public List<Face> Faces { get; set; } = [];
         public Vector? Embedding { get; set; }
         public NpgsqlTsVector? Fts { get; set; }
     }

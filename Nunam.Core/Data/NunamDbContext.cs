@@ -19,6 +19,9 @@ namespace Nunam.Core.Data
         public DbSet<IndexerCommand> IndexerCommands => Set<IndexerCommand>();
         public DbSet<IndexerLogEntry> IndexerLogs => Set<IndexerLogEntry>();
         public DbSet<MachineEnrollment> MachineEnrollments => Set<MachineEnrollment>();
+        public DbSet<Face> Faces => Set<Face>();
+        public DbSet<Person> People => Set<Person>();
+        public DbSet<FaceSettings> FaceSettings => Set<FaceSettings>();
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
@@ -66,6 +69,17 @@ namespace Nunam.Core.Data
                     .WithMany(m => m.Files)
                     .HasForeignKey(f => f.MachineId)
                     .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            model.Entity<Face>(e =>
+            {
+                e.HasIndex(f => f.FileId);
+                e.HasIndex(f => f.PersonId);
+                e.HasIndex(f => f.Embedding).HasMethod("hnsw").HasOperators("vector_cosine_ops");
+                e.Property(f => f.Embedding).HasColumnType("vector(512)");
+
+                e.HasOne(f => f.File).WithMany(f => f.Faces).HasForeignKey(f => f.FileId).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(f => f.Person).WithMany(p => p.Faces).HasForeignKey(f => f.PersonId).OnDelete(DeleteBehavior.SetNull);
             });
 
             model.Entity<DescribeProvider>(e =>

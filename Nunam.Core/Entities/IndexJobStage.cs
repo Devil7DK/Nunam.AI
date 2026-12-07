@@ -9,5 +9,6 @@ namespace Nunam.Core.Entities
         Embed = 4,
         Upsert = 5,
         Classify = 6,
+        Faces = 7,
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Nunam.Core.AI;
+using Nunam.Core.AI.Faces;
 using Nunam.Core.AI.Safety;
 using Nunam.Core.Entities;
 using Nunam.Core.Management;
@@ -93,8 +94,13 @@ namespace Nunam.Core.Agents
     /// <param name="Usage">For a Describe job the worker sent to a provider: which one, and what it was billed.</param>
     /// <param name="EmptyAttempts">Providers that answered this job with nothing before <paramref name="Usage"/>'s took it over.</param>
     /// <param name="Safety">A rating the worker gave the preview while handling the job, whatever the outcome.</param>
+    /// <param name="Faces">For a Faces job: every face found in the preview, none being an answer too.</param>
     public record WorkerJobResult(Guid Id, JobOutcome Outcome, string? Error, string? Description, float[]? Embedding, bool QueueEmbed,
-        DescribeUsageReport? Usage = null, IReadOnlyList<DescribeUsageReport>? EmptyAttempts = null, SafetyVerdict? Safety = null);
+        DescribeUsageReport? Usage = null, IReadOnlyList<DescribeUsageReport>? EmptyAttempts = null, SafetyVerdict? Safety = null,
+        IReadOnlyList<FaceFinding>? Faces = null);
+
+    /// <summary>Whether the worker could load the face models; <paramref name="Error"/> says why not.</summary>
+    public record WorkerFaceStatus(string? Error);
 
     public record DescribeUsageReport(Guid ProviderId, long InputTokens, long OutputTokens);
 

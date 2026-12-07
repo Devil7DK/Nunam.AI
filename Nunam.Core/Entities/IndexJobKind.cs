@@ -8,5 +8,8 @@ namespace Nunam.Core.Entities
 
         /// <summary>Rates an image's preview with the safety check, so describe providers limited by rating can take it.</summary>
         Classify = 3,
+
+        /// <summary>Finds the faces in an image's preview and groups them into people.</summary>
+        Faces = 4,
     }
 }

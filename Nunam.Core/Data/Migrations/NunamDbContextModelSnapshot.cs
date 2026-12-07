@@ -190,6 +190,101 @@ namespace Nunam.Core.Data.Migrations
                     b.ToTable("describe_usage", (string)null);
                 });
 
+            modelBuilder.Entity("Nunam.Core.Entities.Face", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AssignedByUser")
+                        .HasColumnType("boolean")
+                        .HasColumnName("assigned_by_user");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created");
+
+                    b.Property<Vector>("Embedding")
+                        .IsRequired()
+                        .HasColumnType("vector(512)")
+                        .HasColumnName("embedding");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_id");
+
+                    b.Property<float>("Height")
+                        .HasColumnType("real")
+                        .HasColumnName("height");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_modified");
+
+                    b.Property<Guid?>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<float>("Score")
+                        .HasColumnType("real")
+                        .HasColumnName("score");
+
+                    b.Property<float>("Width")
+                        .HasColumnType("real")
+                        .HasColumnName("width");
+
+                    b.Property<float>("X")
+                        .HasColumnType("real")
+                        .HasColumnName("x");
+
+                    b.Property<float>("Y")
+                        .HasColumnType("real")
+                        .HasColumnName("y");
+
+                    b.HasKey("Id")
+                        .HasName("pk_faces");
+
+                    b.HasIndex("Embedding")
+                        .HasDatabaseName("ix_faces_embedding");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Embedding"), "hnsw");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Embedding"), new[] { "vector_cosine_ops" });
+
+                    b.HasIndex("FileId")
+                        .HasDatabaseName("ix_faces_file_id");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_faces_person_id");
+
+                    b.ToTable("faces", (string)null);
+                });
+
+            modelBuilder.Entity("Nunam.Core.Entities.FaceSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_modified");
+
+                    b.HasKey("Id")
+                        .HasName("pk_face_settings");
+
+                    b.ToTable("face_settings", (string)null);
+                });
+
             modelBuilder.Entity("Nunam.Core.Entities.IndexJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -291,6 +386,10 @@ namespace Nunam.Core.Data.Migrations
                     b.Property<string>("Extension")
                         .HasColumnType("text")
                         .HasColumnName("extension");
+
+                    b.Property<DateTimeOffset?>("FacesScannedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("faces_scanned_at");
 
                     b.Property<DateTimeOffset?>("FileCreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -736,6 +835,35 @@ namespace Nunam.Core.Data.Migrations
                     b.ToTable("machine_enrollments", (string)null);
                 });
 
+            modelBuilder.Entity("Nunam.Core.Entities.Person", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created");
+
+                    b.Property<bool>("Hidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("hidden");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_modified");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_people");
+
+                    b.ToTable("people", (string)null);
+                });
+
             modelBuilder.Entity("Nunam.Core.Entities.SafetyCheckSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -905,6 +1033,26 @@ namespace Nunam.Core.Data.Migrations
                     b.Navigation("Provider");
                 });
 
+            modelBuilder.Entity("Nunam.Core.Entities.Face", b =>
+                {
+                    b.HasOne("Nunam.Core.Entities.IndexedFile", "File")
+                        .WithMany("Faces")
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_faces_files_file_id");
+
+                    b.HasOne("Nunam.Core.Entities.Person", "Person")
+                        .WithMany("Faces")
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_faces_people_person_id");
+
+                    b.Navigation("File");
+
+                    b.Navigation("Person");
+                });
+
             modelBuilder.Entity("Nunam.Core.Entities.IndexJob", b =>
                 {
                     b.HasOne("Nunam.Core.Entities.Machine", "Machine")
@@ -1021,6 +1169,11 @@ namespace Nunam.Core.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Nunam.Core.Entities.IndexedFile", b =>
+                {
+                    b.Navigation("Faces");
+                });
+
             modelBuilder.Entity("Nunam.Core.Entities.Machine", b =>
                 {
                     b.Navigation("Access");
@@ -1028,6 +1181,11 @@ namespace Nunam.Core.Data.Migrations
                     b.Navigation("Files");
 
                     b.Navigation("Jobs");
+                });
+
+            modelBuilder.Entity("Nunam.Core.Entities.Person", b =>
+                {
+                    b.Navigation("Faces");
                 });
 
             modelBuilder.Entity("Nunam.Core.Entities.User", b =>
