@@ -5,7 +5,8 @@ namespace Nunam.Indexer.Parsing
 {
     /// <summary>
     /// Classifies a file into a coarse <see cref="FileType"/>. Uses the extension first (cheap and
-    /// usually right); for unknown extensions it falls back to magic-byte sniffing via MimeDetective.
+    /// usually right); for unknown extensions it falls back to magic-byte sniffing via MimeDetective, and
+    /// takes a file with no recognizable signature for a document when it reads as UTF-8 text.
     /// Registered as a singleton because building the content inspector is comparatively expensive.
     /// </summary>
     public class FileTypeDetector(ILogger<FileTypeDetector> logger)
@@ -33,6 +34,11 @@ namespace Nunam.Indexer.Parsing
             ".ppt", ".pptx", ".rtf", ".odt", ".ods", ".odp",
         };
 
+        /// <summary>Whether the extension alone decides the file's type.</summary>
+        public static bool IsKnownExtension(string extension) =>
+            ImageExtensions.Contains(extension) || AudioExtensions.Contains(extension)
+            || VideoExtensions.Contains(extension) || DocumentExtensions.Contains(extension);
+
         public FileType Detect(FileInfo file)
         {
             var ext = file.Extension;
@@ -50,7 +56,11 @@ namespace Nunam.Indexer.Parsing
             try
             {
                 var mime = _inspector.Inspect(file.FullName).ByMimeType().FirstOrDefault()?.MimeType;
-                if (string.IsNullOrEmpty(mime)) return FileType.Other;
+                // A Dockerfile's leading "FROM" passes for an email header.
+                if (string.IsNullOrEmpty(mime) || mime.StartsWith("message/", StringComparison.OrdinalIgnoreCase))
+                {
+                    return TextSniffer.LooksLikeText(file.FullName) ? FileType.Document : FileType.Other;
+                }
 
                 if (mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return FileType.Image;
                 if (mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)) return FileType.Audio;
