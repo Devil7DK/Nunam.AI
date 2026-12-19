@@ -50,6 +50,8 @@ export interface FileDetails {
   path: string;
   machine: string;
   fileType: FileType;
+  /** The audio or video format the indexer found in the file's contents, when it looked. */
+  mediaType: string | null;
   extension: string | null;
   sizeBytes: number | null;
   createdAt: string | null;

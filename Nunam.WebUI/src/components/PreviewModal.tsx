@@ -61,8 +61,15 @@ function formatMetadata(key: string, value: unknown): string {
 // Formats browsers commonly play; anything else offers a download instead of a player that can only fail.
 const playableVideo = new Set(['.mp4', '.m4v', '.webm', '.ogv', '.mov', '.mkv']);
 const playableAudio = new Set(['.mp3', '.m4a', '.aac', '.ogg', '.oga', '.opus', '.flac', '.wav', '.weba']);
+const playableVideoTypes = new Set(['video/mp4', 'video/webm', 'video/ogg', 'video/quicktime', 'video/x-matroska']);
+const playableAudioTypes = new Set([
+  'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/flac', 'audio/x-flac', 'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/webm',
+]);
 
-function mediaKind(extension: string | null): 'video' | 'audio' | null {
+/** The contents decide when the indexer sniffed them, so a misnamed MP4 still plays. */
+function mediaKind({ mediaType, extension }: FileDetails): 'video' | 'audio' | null {
+  if (mediaType && playableVideoTypes.has(mediaType)) return 'video';
+  if (mediaType && playableAudioTypes.has(mediaType)) return 'audio';
   const ext = extension?.toLowerCase() ?? '';
   return playableVideo.has(ext) ? 'video' : playableAudio.has(ext) ? 'audio' : null;
 }
@@ -71,7 +78,7 @@ const isPdf = (details: FileDetails) => details.extension?.toLowerCase() === '.p
 
 /** True when the preview shows the file itself, which makes the preview image redundant. */
 const showsFile = (details: FileDetails) =>
-  details.canOpen && ((details.fileType === 'video' && mediaKind(details.extension) !== null) || isPdf(details));
+  details.canOpen && ((details.fileType === 'video' && mediaKind(details) !== null) || isPdf(details));
 
 const wide = (details: FileDetails | null) => !!details && ((details.canOpen && isPdf(details)) || details.canConvert);
 
@@ -148,7 +155,7 @@ function FullText({ details }: { details: FileDetails }) {
 
 function MediaPlayer({ details }: { details: FileDetails }) {
   const [failed, setFailed] = useState(false);
-  const kind = mediaKind(details.extension);
+  const kind = mediaKind(details);
   const isMedia = details.fileType === 'video' || details.fileType === 'audio';
 
   if (!isMedia) return null;
