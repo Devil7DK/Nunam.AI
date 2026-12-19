@@ -9,6 +9,7 @@ namespace Nunam.API.Contracts
         string Path,
         string Machine,
         FileType FileType,
+        string? MediaType,
         string? Extension,
         long? SizeBytes,
         DateTimeOffset? CreatedAt,

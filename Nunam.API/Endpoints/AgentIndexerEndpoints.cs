@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,9 @@ namespace Nunam.API.Endpoints
 
         /// <summary>The full-text trigger fails on a tsvector over 1 MB; indexers cut content well below this.</summary>
         private const int MaxContentChars = 1_000_000;
+
+        // /content serves this type inline, so nothing but a well-formed audio or video type is kept.
+        private static readonly Regex PlayableMediaType = new("^(audio|video)/[a-z0-9][a-z0-9.+-]{0,60}$", RegexOptions.CultureInvariant);
 
         public static IEndpointRouteBuilder MapAgentIndexerEndpoints(this IEndpointRouteBuilder app)
         {
@@ -388,6 +392,7 @@ namespace Nunam.API.Endpoints
             file.Extension = parsed.Extension;
             file.SizeBytes = parsed.SizeBytes;
             file.FileType = parsed.FileType;
+            file.MediaType = parsed.MediaType is { } media && PlayableMediaType.IsMatch(media) ? media : null;
             file.FileCreatedAt = parsed.CreatedAt;
             file.FileModifiedAt = parsed.ModifiedAt;
             file.IndexedAt = DateTimeOffset.UtcNow;

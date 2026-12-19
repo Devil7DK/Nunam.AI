@@ -46,7 +46,7 @@ namespace Nunam.API.Endpoints
                 .Where(f => f.Id == id && (machineIds == null || machineIds.Contains(f.MachineId)))
                 .Select(f => new
                 {
-                    f.Id, f.FileName, f.Path, f.MachineId, Machine = f.Machine.Name, f.FileType, f.Extension, f.SizeBytes,
+                    f.Id, f.FileName, f.Path, f.MachineId, Machine = f.Machine.Name, f.FileType, f.MediaType, f.Extension, f.SizeBytes,
                     f.FileCreatedAt, f.FileModifiedAt, f.IndexedAt, f.Description, f.DescriptionModel, f.DescriptionProvider, f.DescribedAt, f.Metadata,
                     Content = f.Content!.Substring(0, MaxContentChars),
                     ContentLength = f.Content == null ? 0 : f.Content.Length,
@@ -67,7 +67,7 @@ namespace Nunam.API.Endpoints
                 .ToListAsync(cancellationToken);
 
             return TypedResults.Ok(new FileDetails(
-                file.Id, file.FileName, file.Path, file.Machine, file.FileType, file.Extension, file.SizeBytes,
+                file.Id, file.FileName, file.Path, file.Machine, file.FileType, file.MediaType, file.Extension, file.SizeBytes,
                 file.FileCreatedAt, file.FileModifiedAt, file.IndexedAt, file.Description,
                 file.DescriptionModel, file.DescriptionProvider, file.DescribedAt,
                 file.Metadata is null ? null : JsonDocument.Parse(file.Metadata).RootElement.Clone(),
@@ -83,7 +83,7 @@ namespace Nunam.API.Endpoints
             var machineIds = await scope.VisibleMachineIdsAsync(user, cancellationToken);
             var file = await db.Files
                 .Where(f => f.Id == id && (machineIds == null || machineIds.Contains(f.MachineId)))
-                .Select(f => new { f.MachineId, f.Path, f.FileName })
+                .Select(f => new { f.MachineId, f.Path, f.FileName, f.MediaType })
                 .FirstOrDefaultAsync(cancellationToken);
             if (file is null)
             {
@@ -122,7 +122,8 @@ namespace Nunam.API.Endpoints
                     return;
                 }
 
-                var contentType = ContentTypes.TryGetContentType(file.FileName, out var known) ? known : "application/octet-stream";
+                var contentType = file.MediaType
+                    ?? (ContentTypes.TryGetContentType(file.FileName, out var known) ? known : "application/octet-stream");
                 var isPdf = contentType == "application/pdf";
                 var inline = download != true && (contentType.StartsWith("audio/") || contentType.StartsWith("video/") || isPdf);
                 var response = http.Response;
