@@ -153,7 +153,7 @@ namespace Nunam.Indexer.Workers
                 return Failed(stage.Stage, "File no longer exists.");
             }
 
-            var fileType = detector.Detect(info);
+            var (fileType, mediaType) = detector.Detect(info);
 
             stage.Stage = IndexJobStage.Parse;
             var (outcome, parserName) = await ParseAsync(providers, info, (FileKind)fileType, cancellationToken);
@@ -168,7 +168,8 @@ namespace Nunam.Indexer.Workers
                 outcome.Metadata is { Count: > 0 } metadata ? JsonSerializer.Serialize(metadata, MetadataOptions) : null,
                 outcome.PreviewImage,
                 outcome.NeedsDescribe,
-                verdict);
+                verdict,
+                mediaType);
 
             _logger.LogInformation(
                 "Parsed {Path} with {Parser} (type={Type}, content={ContentLen} chars, preview={HasPreview})",

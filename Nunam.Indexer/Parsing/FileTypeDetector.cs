@@ -3,6 +3,9 @@ using Nunam.Core.Entities;
 
 namespace Nunam.Indexer.Parsing
 {
+    /// <summary>A file's coarse type, and the audio or video format its contents show, if any.</summary>
+    public record FileDetection(FileType Type, string? MediaType);
+
     /// <summary>
     /// Classifies a file into a coarse <see cref="FileType"/>. Uses the extension first (cheap and
     /// usually right); for unknown extensions it falls back to magic-byte sniffing via MimeDetective, and
@@ -15,6 +18,8 @@ namespace Nunam.Indexer.Parsing
         {
             Definitions = MimeDetective.Definitions.DefaultDefinitions.All(),
         }.Build();
+
+        private const int HeaderBytes = 16 * 1024;
 
         private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".ico", ".heic" };
@@ -39,45 +44,85 @@ namespace Nunam.Indexer.Parsing
             ImageExtensions.Contains(extension) || AudioExtensions.Contains(extension)
             || VideoExtensions.Contains(extension) || DocumentExtensions.Contains(extension);
 
-        public FileType Detect(FileInfo file)
+        public FileDetection Detect(FileInfo file)
         {
             var ext = file.Extension;
 
-            if (ImageExtensions.Contains(ext)) return FileType.Image;
-            if (AudioExtensions.Contains(ext)) return FileType.Audio;
-            if (VideoExtensions.Contains(ext)) return FileType.Video;
-            if (DocumentExtensions.Contains(ext)) return FileType.Document;
+            if (ImageExtensions.Contains(ext)) return new(FileType.Image, null);
+            if (AudioExtensions.Contains(ext) || VideoExtensions.Contains(ext))
+            {
+                // The extension picks the type; the contents say what a browser has to play.
+                var type = AudioExtensions.Contains(ext) ? FileType.Audio : FileType.Video;
+                return new(type, MediaTypeOf(Sniff(file)));
+            }
+            if (DocumentExtensions.Contains(ext)) return new(FileType.Document, null);
 
             return DetectByContent(file);
         }
 
-        private FileType DetectByContent(FileInfo file)
+        private FileDetection DetectByContent(FileInfo file)
+        {
+            var mime = Sniff(file);
+            // A Dockerfile's leading "FROM" passes for an email header.
+            if (string.IsNullOrEmpty(mime) || mime.StartsWith("message/", StringComparison.OrdinalIgnoreCase))
+            {
+                return new(TextSniffer.LooksLikeText(file.FullName) ? FileType.Document : FileType.Other, null);
+            }
+
+            if (mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return new(FileType.Image, null);
+            if (mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)) return new(FileType.Audio, MediaTypeOf(mime));
+            if (mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase)) return new(FileType.Video, MediaTypeOf(mime));
+            if (mime.StartsWith("text/", StringComparison.OrdinalIgnoreCase)) return new(FileType.Document, null);
+
+            return mime switch
+            {
+                "application/pdf" or "application/msword" or "application/rtf" => new(FileType.Document, null),
+                _ => new(FileType.Other, null),
+            };
+        }
+
+        private string? Sniff(FileInfo file)
         {
             try
             {
-                var mime = _inspector.Inspect(file.FullName).ByMimeType().FirstOrDefault()?.MimeType;
-                // A Dockerfile's leading "FROM" passes for an email header.
-                if (string.IsNullOrEmpty(mime) || mime.StartsWith("message/", StringComparison.OrdinalIgnoreCase))
+                var header = new byte[HeaderBytes];
+                int read;
+                using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1))
                 {
-                    return TextSniffer.LooksLikeText(file.FullName) ? FileType.Document : FileType.Other;
+                    read = stream.ReadAtLeast(header, HeaderBytes, throwOnEndOfStream: false);
                 }
-
-                if (mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return FileType.Image;
-                if (mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)) return FileType.Audio;
-                if (mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase)) return FileType.Video;
-                if (mime.StartsWith("text/", StringComparison.OrdinalIgnoreCase)) return FileType.Document;
-
-                return mime switch
-                {
-                    "application/pdf" or "application/msword" or "application/rtf" => FileType.Document,
-                    _ => FileType.Other,
-                };
+                if (read == 0) return null;
+                var sample = header.AsSpan(0, read);
+                return Matroska(sample) ?? Ogg(sample) ?? _inspector.Inspect(sample.ToArray()).ByMimeType().FirstOrDefault()?.MimeType;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                logger.LogDebug(ex, "Content sniffing failed for {Path}; classifying as Other", file.FullName);
-                return FileType.Other;
+                logger.LogDebug(ex, "Content sniffing failed for {Path}", file.FullName);
+                return null;
             }
         }
+
+        /// <summary>MimeDetective has no signature for WebM or Matroska: an EBML header naming its doc type.</summary>
+        private static string? Matroska(ReadOnlySpan<byte> sample)
+        {
+            if (!sample.StartsWith((ReadOnlySpan<byte>)[0x1A, 0x45, 0xDF, 0xA3])) return null;
+            var head = sample[..Math.Min(sample.Length, 64)];
+            if (head.IndexOf("webm"u8) >= 0) return "video/webm";
+            if (head.IndexOf("matroska"u8) >= 0) return "video/x-matroska";
+            return null;
+        }
+
+        /// <summary>Nor for Ogg, whose first page names the codec of its first stream.</summary>
+        private static string? Ogg(ReadOnlySpan<byte> sample)
+        {
+            if (!sample.StartsWith("OggS"u8)) return null;
+            var head = sample[..Math.Min(sample.Length, 128)];
+            return head.IndexOf("theora"u8) >= 0 ? "video/ogg" : "audio/ogg";
+        }
+
+        private static string? MediaTypeOf(string? mime) =>
+            mime is not null && (mime.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) || mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+                ? mime.ToLowerInvariant()
+                : null;
     }
 }
