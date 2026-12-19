@@ -68,6 +68,8 @@ export interface FileDetails {
   contentLength: number;
   contentTruncated: boolean;
   hasPreview: boolean;
+  /** Whether the file can be searched for with like:, for images that look like it. */
+  hasImageEmbedding: boolean;
   hasEmbedding: boolean;
   safety: ImageSafety | null;
   safetySource: SafetySource | null;
@@ -176,6 +178,14 @@ export function search(params: SearchParams, signal?: AbortSignal): Promise<Sear
   }
   return getJson(`/api/search?${query}`, signal);
 }
+
+/** Sends a picture to search with; the token goes in the search box as like:<token> and expires after a while. */
+export const uploadSearchPicture = (picture: Blob) =>
+  request<{ token: string }>('/api/search/picture', {
+    method: 'POST',
+    body: picture,
+    headers: { 'Content-Type': picture.type || 'application/octet-stream' },
+  });
 
 export const getFile = (id: string, signal?: AbortSignal) => getJson<FileDetails>(`/api/files/${id}`, signal);
 export async function getFileText(id: string, signal?: AbortSignal): Promise<string> {
@@ -602,6 +612,17 @@ export interface FaceSettings {
   named: number;
   queue: { pending: number; processing: number; done: number; failed: number };
 }
+
+export interface ImageSearchInfo {
+  /** Why the server can't read pictures or words for image search; null when it can. */
+  error: string | null;
+  images: number;
+  embedded: number;
+  queue: { pending: number; processing: number; done: number; failed: number };
+}
+
+export const getImageSearch = (signal?: AbortSignal) => getJson<ImageSearchInfo>('/api/ai/image-search', signal);
+export const backfillImageSearch = () => send<{ queued: number }>('POST', '/api/ai/image-search/backfill');
 
 export const getFaceSettings = (signal?: AbortSignal) => getJson<FaceSettings>('/api/ai/faces', signal);
 export const saveFaceSettings = (enabled: boolean) => send<FaceSettings>('PUT', '/api/ai/faces', { enabled });

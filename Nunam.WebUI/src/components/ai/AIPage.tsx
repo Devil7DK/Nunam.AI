@@ -11,6 +11,7 @@ import {
 } from '@/api/nunam';
 import { ProviderDialog } from '@/components/ai/ProviderDialog';
 import { FacesSection } from '@/components/ai/FacesSection';
+import { ImageSearchSection } from '@/components/ai/ImageSearchSection';
 import { SafetyCheckSection } from '@/components/ai/SafetyCheckSection';
 import { Button } from '@/components/ui/button';
 import { formatRelative } from '@/lib/format';
@@ -248,6 +249,10 @@ export function AIPage({ onNavigate }: { onNavigate: (path: string) => void }) {
 
       <Section title="Safety check">
         <SafetyCheckSection settings={settings} onSaved={() => load()} onNavigate={onNavigate} />
+      </Section>
+
+      <Section title="Image search">
+        <ImageSearchSection />
       </Section>
 
       <Section title="Faces">

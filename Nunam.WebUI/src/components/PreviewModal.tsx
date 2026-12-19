@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, ExternalLink, FileText, Search, UserRound, UserX } from 'lucide-react';
+import { Download, ExternalLink, FileText, Images, Search, UserRound, UserX } from 'lucide-react';
 import { ApiError, assignFace, contentUrl, mergePeople, updatePerson, type PersonSummary, faceImageUrl, getFile, getFileText, pdfUrl, previewUrl, type FileFace, type FileDetails, type SearchResult } from '@/api/nunam';
 import { Blurred } from '@/components/Blurred';
 import { CopyPathButton } from '@/components/CopyPathButton';
@@ -360,6 +360,17 @@ export function PreviewModal({ result, onClose, onSearch }: {
                     <a href={contentUrl(result.id)} target="_blank" rel="noreferrer" aria-label="Open in a new tab" title="Open in a new tab">
                       <ExternalLink />
                     </a>
+                  </Button>
+                )}
+                {details?.hasImageEmbedding && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Similar images"
+                    title="Similar images"
+                    onClick={() => onSearch(`like:${result.id}`)}
+                  >
+                    <Images />
                   </Button>
                 )}
                 {details?.canOpen && (

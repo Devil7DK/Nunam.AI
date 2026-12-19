@@ -170,7 +170,7 @@ export default function App() {
                 No machines are shared with you yet, so there is nothing to search. Ask an admin or a machine's owner to share one.
               </p>
             )}
-            <SearchResults state={search} browsing={parseQuery(query).text === ''} filtered={parseQuery(query).filters.length > 0} onOpen={setOpen} />
+            <SearchResults state={search} browsing={parseQuery(query).text === '' && !parseQuery(query).filters.some((f) => f.key === 'like')} filtered={parseQuery(query).filters.length > 0} onOpen={setOpen} />
           </main>
         </div>
 
