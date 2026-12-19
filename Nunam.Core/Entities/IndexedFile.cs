@@ -43,6 +43,9 @@ namespace Nunam.Core.Entities
         public DateTimeOffset? FacesScannedAt { get; set; }
         public List<Face> Faces { get; set; } = [];
         public Vector? Embedding { get; set; }
+
+        /// <summary>The preview as SigLIP sees it, compared with pictures and words searched for; <c>null</c> until done, or after the preview changed.</summary>
+        public Vector? ImageEmbedding { get; set; }
         public NpgsqlTsVector? Fts { get; set; }
     }
 }

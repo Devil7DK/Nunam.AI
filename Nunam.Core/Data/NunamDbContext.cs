@@ -58,6 +58,9 @@ namespace Nunam.Core.Data
                 e.HasIndex(f => f.Embedding)
                     .HasMethod("hnsw")
                     .HasOperators("vector_cosine_ops");
+                e.HasIndex(f => f.ImageEmbedding)
+                    .HasMethod("hnsw")
+                    .HasOperators("vector_cosine_ops");
 
                 e.Property(f => f.FileType).HasConversion<string>();
                 e.Property(f => f.MediaType).HasMaxLength(100);
@@ -65,6 +68,7 @@ namespace Nunam.Core.Data
                 e.Property(f => f.SafetySource).HasConversion<string>();
                 e.Property(f => f.Metadata).HasColumnType("jsonb");
                 e.Property(f => f.Embedding).HasColumnType("vector(1024)");
+                e.Property(f => f.ImageEmbedding).HasColumnType("vector(768)");
 
                 e.HasOne(f => f.Machine)
                     .WithMany(m => m.Files)

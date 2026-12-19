@@ -413,6 +413,10 @@ namespace Nunam.Core.Data.Migrations
                         .HasColumnType("tsvector")
                         .HasColumnName("fts");
 
+                    b.Property<Vector>("ImageEmbedding")
+                        .HasColumnType("vector(768)")
+                        .HasColumnName("image_embedding");
+
                     b.Property<DateTimeOffset>("IndexedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("indexed_at");
@@ -490,6 +494,12 @@ namespace Nunam.Core.Data.Migrations
                         .HasDatabaseName("ix_files_fts");
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Fts"), "gin");
+
+                    b.HasIndex("ImageEmbedding")
+                        .HasDatabaseName("ix_files_image_embedding");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("ImageEmbedding"), "hnsw");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("ImageEmbedding"), new[] { "vector_cosine_ops" });
 
                     b.HasIndex("MachineId")
                         .HasDatabaseName("ix_files_machine_id");

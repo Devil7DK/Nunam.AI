@@ -11,5 +11,8 @@ namespace Nunam.Core.Entities
 
         /// <summary>Finds the faces in an image's preview and groups them into people.</summary>
         Faces = 4,
+
+        /// <summary>Turns an image's preview into a vector for searching with a picture or with words.</summary>
+        ImageEmbed = 5,
     }
 }

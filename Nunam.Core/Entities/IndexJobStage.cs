@@ -10,5 +10,6 @@ namespace Nunam.Core.Entities
         Upsert = 5,
         Classify = 6,
         Faces = 7,
+        ImageEmbed = 8,
     }
 }
