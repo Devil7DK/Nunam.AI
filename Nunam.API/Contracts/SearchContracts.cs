@@ -23,7 +23,8 @@ namespace Nunam.API.Contracts
         bool? Described,
         int? Limit,
         int? Offset,
-        string? Safety = null);
+        string? Safety = null,
+        bool? SafeSearch = null);
 
     /// <summary>A <see cref="SearchRequest"/> with its enum fields parsed.</summary>
     /// <param name="Safety">Ratings to keep; <c>null</c> for any.</param>

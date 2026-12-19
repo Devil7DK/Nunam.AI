@@ -159,6 +159,8 @@ namespace Nunam.API.Services
                     Value = safety is null ? DBNull.Value : safety.Select(s => s.ToString()).ToArray(),
                 },
                 new NpgsqlParameter("unrated", NpgsqlDbType.Boolean) { Value = unrated },
+                // On unless asked otherwise: a client that doesn't know about it never shows explicit images.
+                new NpgsqlParameter("safe_search", NpgsqlDbType.Boolean) { Value = request.SafeSearch ?? true },
             ];
         }
 
@@ -179,6 +181,7 @@ namespace Nunam.API.Services
                   AND (@described IS NULL OR (f.description IS NOT NULL) = @described)
                   AND (@safety IS NULL OR f.safety = ANY(@safety)
                       OR (@unrated AND f.safety IS NULL AND f.preview_image IS NOT NULL))
+                  AND (NOT @safe_search OR f.safety IS DISTINCT FROM 'Explicit')
                   AND /* query filter */ TRUE
             """;
 
