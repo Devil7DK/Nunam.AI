@@ -31,6 +31,8 @@ namespace Nunam.API.Endpoints
             ai.MapPut("/faces", UpdateFacesAsync);
             ai.MapPost("/faces/backfill", BackfillFacesAsync);
             ai.MapDelete("/faces", DeleteFacesAsync);
+            ai.MapGet("/image-search", GetImageSearchAsync);
+            ai.MapPost("/image-search/backfill", BackfillImageSearchAsync);
             return app;
         }
 
@@ -103,6 +105,37 @@ namespace Nunam.API.Endpoints
                         AND j.kind IN ('Classify', 'Describe') AND j.status IN ('Pending', 'Processing'))
                 """, cancellationToken);
             return TypedResults.Ok(new SafetyBackfillResult(queued));
+        }
+
+        private static async Task<ImageSearchInfo> GetImageSearchAsync(NunamDbContext db, ImageSearch images, CancellationToken cancellationToken)
+        {
+            await images.EnsureLoadedAsync(cancellationToken);
+            var visual = db.Files.Where(f => f.PreviewImage != null && (f.FileType == FileType.Image || f.FileType == FileType.Video));
+            var jobs = await db.IndexJobs.Where(j => j.Kind == IndexJobKind.ImageEmbed)
+                .GroupBy(j => j.Status).Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(g => g.Status, g => g.Count, cancellationToken);
+            return new ImageSearchInfo(
+                images.Error,
+                await visual.CountAsync(cancellationToken),
+                await visual.CountAsync(f => f.ImageEmbedding != null, cancellationToken),
+                new DescribeQueue(jobs.GetValueOrDefault(IndexJobStatus.Pending), jobs.GetValueOrDefault(IndexJobStatus.Processing),
+                    jobs.GetValueOrDefault(IndexJobStatus.Done), jobs.GetValueOrDefault(IndexJobStatus.Failed)));
+        }
+
+        private static async Task<ImageSearchBackfillResult> BackfillImageSearchAsync(NunamDbContext db, CancellationToken cancellationToken)
+        {
+            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
+            var queued = await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO index_jobs (id, machine_id, path, kind, status, stage, attempts, created, last_modified)
+                SELECT gen_random_uuid(), f.machine_id, f.path, 'ImageEmbed', 'Pending', 'None', 0, now(), now()
+                FROM files f
+                WHERE f.preview_image IS NOT NULL AND f.image_embedding IS NULL AND f.file_type IN ('Image', 'Video')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM index_jobs j
+                      WHERE j.machine_id = f.machine_id AND j.path = f.path
+                        AND j.kind = 'ImageEmbed' AND j.status IN ('Pending', 'Processing'))
+                """, cancellationToken);
+            return new ImageSearchBackfillResult(queued);
         }
 
         private static async Task<FaceSettingsInfo> GetFacesAsync(NunamDbContext db, FaceWorkerStatus worker, CancellationToken cancellationToken)

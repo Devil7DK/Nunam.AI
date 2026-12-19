@@ -440,9 +440,10 @@ namespace Nunam.API.Endpoints
                 }
             }
 
-            // Faces belong to the preview they were found in.
+            // Faces and the image vector belong to the preview they came from.
             if (!samePreview && db.Entry(file).State != EntityState.Added)
             {
+                file.ImageEmbedding = null;
                 file.FacesScannedAt = null;
                 await db.Faces.Where(f => f.FileId == file.Id).ExecuteDeleteAsync(cancellationToken);
             }
@@ -453,6 +454,13 @@ namespace Nunam.API.Endpoints
                     .Where(j => j.MachineId == job.MachineId && j.Path == job.Path && j.Kind == IndexJobKind.Faces && j.Status == IndexJobStatus.Pending)
                     .ExecuteDeleteAsync(cancellationToken);
                 new JobQueue(db).Enqueue(job.MachineId, job.Path, IndexJobKind.Faces);
+            }
+            if (file.PreviewImage is not null && file.ImageEmbedding is null && file.FileType is FileType.Image or FileType.Video)
+            {
+                await db.IndexJobs
+                    .Where(j => j.MachineId == job.MachineId && j.Path == job.Path && j.Kind == IndexJobKind.ImageEmbed && j.Status == IndexJobStatus.Pending)
+                    .ExecuteDeleteAsync(cancellationToken);
+                new JobQueue(db).Enqueue(job.MachineId, job.Path, IndexJobKind.ImageEmbed);
             }
         }
 

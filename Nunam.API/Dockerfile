@@ -27,4 +27,14 @@ RUN dotnet publish "./Nunam.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish 
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
+# SigLIP's vision and text models, for searching with a picture or with words; ImageModel pins the same files and hashes.
+ADD --chmod=755 --checksum=sha256:ef14a954f3d57e1806666432bd9785004c1dc27100aa260eee0cb0f10a5de058 \
+    https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239/onnx/vision_model_quantized.onnx \
+    /app/models/siglip-vision-q8.onnx
+ADD --chmod=755 --checksum=sha256:ad0329b1f35acc66d8953ff2559ce358da8eb0a7011794cf951523d63a4dbce2 \
+    https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239/onnx/text_model_quantized.onnx \
+    /app/models/siglip-text-q8.onnx
+ADD --chmod=755 --checksum=sha256:4a17c975210be5ab4c36b47d8dae4eefb866dbfb1e676e394aad85dc30a3ae08 \
+    https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239/tokenizer.json \
+    /app/models/siglip-tokenizer.json
 ENTRYPOINT ["dotnet", "Nunam.API.dll"]

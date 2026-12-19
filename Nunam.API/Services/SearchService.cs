@@ -14,13 +14,16 @@ namespace Nunam.API.Services
     /// <summary>
     /// Keyword, semantic and hybrid search over <c>files</c>. Hybrid merges the keyword and semantic
     /// rankings with reciprocal rank fusion: <c>ts_rank</c> and cosine similarity live on unrelated
-    /// scales, so adding them would let one side drown out the other, while ranks combine cleanly.
+    /// scales, so adding them would let one side drown out the other, while ranks combine cleanly. A third
+    /// ranking compares images' SigLIP vectors with the picture searched with (<c>like:</c>) or, failing
+    /// that, with the words.
     /// </summary>
     public partial class SearchService(
         NunamDbContext db,
         IAIInferenceService ai,
         IOptions<SearchOptions> options,
         IOptions<FaceOptions> faceOptions,
+        ImageSearch imageSearch,
         ILogger<SearchService> logger)
     {
         /// <summary>The usual RRF constant; it damps how much the very top ranks dominate.</summary>
@@ -54,6 +57,18 @@ namespace Nunam.API.Services
             var useKeyword = query.Length > 0 && mode != SearchMode.Semantic;
             var useSemantic = embedding is not null;
 
+            float[]? picture = null;
+            var byPicture = parsedQuery.Picture is not null;
+            if (parsedQuery.Picture is { } like)
+            {
+                picture = await PictureAsync(like, machineIds, cancellationToken);
+            }
+            else if (query.Length > 0 && mode != SearchMode.Keyword)
+            {
+                picture = await imageSearch.TryEmbedTextAsync(query, cancellationToken);
+            }
+            var useVisual = picture is not null;
+
             var parameters = FilterParameters(request, type, machineIds, search.Safety, search.Unrated);
             parameters.AddRange(
             [
@@ -64,6 +79,12 @@ namespace Nunam.API.Services
                 new NpgsqlParameter("use_keyword", NpgsqlDbType.Boolean) { Value = useKeyword },
                 new NpgsqlParameter("use_semantic", NpgsqlDbType.Boolean) { Value = useSemantic },
                 new NpgsqlParameter { ParameterName = "embedding", DataTypeName = "vector", Value = (object?)embedding ?? DBNull.Value },
+                new NpgsqlParameter("use_visual", NpgsqlDbType.Boolean) { Value = useVisual },
+                new NpgsqlParameter { ParameterName = "picture", DataTypeName = "vector", Value = picture is null ? DBNull.Value : new Vector(picture) },
+                new NpgsqlParameter("visual_min", NpgsqlDbType.Double)
+                {
+                    Value = byPicture ? _options.PictureMinSimilarity : _options.WordsToPictureMinSimilarity,
+                },
                 new NpgsqlParameter("candidates", NpgsqlDbType.Integer) { Value = _options.CandidatesPerSide },
                 new NpgsqlParameter("rrf_k", NpgsqlDbType.Integer) { Value = RrfK },
                 new NpgsqlParameter("limit", NpgsqlDbType.Integer) { Value = limit },
@@ -73,7 +94,7 @@ namespace Nunam.API.Services
 
             var queryFilter = parsedQuery.ToSql(parameters, out var filterErrors, faceOptions.Value.MatchDistance);
             if (filterErrors.Count > 0) throw new SearchSyntaxException(string.Join(" ", filterErrors));
-            var sql = (query.Length == 0 ? BrowseSql : SearchSql).Replace(QueryFilterSlot, "(" + queryFilter + ")");
+            var sql = (query.Length == 0 && !byPicture ? BrowseSql : SearchSql).Replace(QueryFilterSlot, "(" + queryFilter + ")");
 
             // An HNSW scan returns at most hnsw.ef_search rows (default 40), fewer still when filters
             // drop some, so it is raised to the candidate count and allowed to keep scanning. SET LOCAL
@@ -83,7 +104,7 @@ namespace Nunam.API.Services
             // a database connection and CPU for long. SET takes no bind parameters; the value is an integer.
             await db.Database.ExecuteSqlRawAsync(FormattableString.Invariant(
                 $"SET LOCAL statement_timeout = {Math.Max(1, _options.StatementTimeoutSeconds) * 1000}"), cancellationToken);
-            if (useSemantic)
+            if (useSemantic || useVisual)
             {
                 // SET takes no bind parameters; the value is a clamped integer.
                 var efSearch = Math.Clamp(_options.CandidatesPerSide, 40, 1000);
@@ -106,6 +127,23 @@ namespace Nunam.API.Services
 
             return new SearchResponse((int)(rows.FirstOrDefault()?.Total ?? 0), mode, useSemantic, warning, results,
                 query, parsedQuery.Filters);
+        }
+
+        /// <summary>The vector for <c>like:</c>: a visible file's, or an uploaded picture's.</summary>
+        private async Task<float[]> PictureAsync(string like, Guid[]? machineIds, CancellationToken cancellationToken)
+        {
+            if (Guid.TryParse(like, out var fileId))
+            {
+                var file = await db.Files
+                    .Where(f => f.Id == fileId && (machineIds == null || machineIds.Contains(f.MachineId)))
+                    .Select(f => new { f.ImageEmbedding })
+                    .FirstOrDefaultAsync(cancellationToken);
+                if (file is null) throw new SearchSyntaxException($"like:{like}: there is no such file.");
+                return file.ImageEmbedding?.ToArray()
+                    ?? throw new SearchSyntaxException("That file hasn't been prepared for image search yet.");
+            }
+            return imageSearch.Recall(like)
+                ?? throw new SearchSyntaxException("The picture searched with has expired. Search with it again.");
         }
 
         private async Task<(Vector? Embedding, string? Warning)> TryEmbedAsync(string query, CancellationToken cancellationToken)
@@ -224,6 +262,19 @@ namespace Nunam.API.Services
                 ORDER BY rank
                 LIMIT @candidates
             ),
+            visual AS (
+                SELECT id, similarity, row_number() OVER (ORDER BY similarity DESC) AS rank
+                FROM (
+                    SELECT f.id, 1 - (f.image_embedding <=> @picture) AS similarity
+                    FROM files f
+                    WHERE @use_visual
+                      AND f.image_embedding IS NOT NULL
+                      AND {FileFilter}
+                    ORDER BY f.image_embedding <=> @picture
+                    LIMIT @candidates
+                ) v
+                WHERE similarity >= @visual_min
+            ),
             nearest AS (
                 SELECT f.id, 1 - (f.embedding <=> @embedding) AS similarity
                 FROM files f
@@ -239,11 +290,15 @@ namespace Nunam.API.Services
                 WHERE similarity >= best - @semantic_margin
             ),
             fused AS (
-                SELECT coalesce(k.id, s.id) AS id,
-                       coalesce(1.0 / (@rrf_k + k.rank), 0) + coalesce(1.0 / (@rrf_k + s.rank), 0) AS score,
-                       s.similarity
-                FROM keyword k
-                FULL JOIN semantic s ON s.id = k.id
+                SELECT id, sum(1.0 / (@rrf_k + rank)) AS score,
+                       -- The two similarities are on different scales; the text one, when there is one.
+                       coalesce(max(similarity) FILTER (WHERE side = 's'), max(similarity)) AS similarity
+                FROM (
+                    SELECT id, rank, NULL::double precision AS similarity, 'k' AS side FROM keyword
+                    UNION ALL SELECT id, rank, similarity, 's' FROM semantic
+                    UNION ALL SELECT id, rank, similarity, 'v' FROM visual
+                ) ranked
+                GROUP BY id
             ),
             page AS (
                 SELECT id, score, similarity, count(*) OVER () AS total

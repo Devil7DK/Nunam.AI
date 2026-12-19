@@ -19,6 +19,7 @@ builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOpt
 builder.Services.Configure<AgentOptions>(builder.Configuration.GetSection(AgentOptions.SectionName));
 builder.Services.Configure<DocumentPreviewOptions>(builder.Configuration.GetSection(DocumentPreviewOptions.SectionName));
 builder.Services.Configure<FaceOptions>(builder.Configuration.GetSection(FaceOptions.SectionName));
+builder.Services.Configure<ImageSearchOptions>(builder.Configuration.GetSection(ImageSearchOptions.SectionName));
 var auth = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
 
 builder.Services.AddDbContext<NunamDbContext>(opt => opt
@@ -32,6 +33,7 @@ builder.Services.AddHostedService<DescribeProviderSeeder>();
 builder.Services.AddSingleton<ThumbnailService>();
 builder.Services.AddSingleton<FileRelay>();
 builder.Services.AddSingleton<FaceWorkerStatus>();
+builder.Services.AddSingleton<ImageSearch>();
 builder.Services.AddScoped<FaceGrouping>();
 builder.Services.AddHttpClient<DocumentConverter>(c => c.Timeout = TimeSpan.FromSeconds(90));
 builder.Services.AddMemoryCache(o => o.SizeLimit = 64 * 1024 * 1024);

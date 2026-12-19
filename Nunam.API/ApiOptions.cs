@@ -30,5 +30,14 @@ namespace Nunam.API
         /// 0.05 fits bge-m3, whose scores are compressed; nomic-embed-text needed about 0.08.
         /// </summary>
         public double SemanticRelativeMargin { get; set; } = 0.05;
+
+        /// <summary>How close, in SigLIP cosine similarity, an image must be to a picture searched with.</summary>
+        public double PictureMinSimilarity { get; set; } = 0.6;
+
+        /// <summary>
+        /// How close an image must be to the words searched for. SigLIP's image–text similarities are small:
+        /// fitting photos scored 0.04 to 0.07, and words naming nothing in them stayed below 0.
+        /// </summary>
+        public double WordsToPictureMinSimilarity { get; set; } = 0.04;
     }
 }

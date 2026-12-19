@@ -12,7 +12,41 @@ namespace Nunam.API.Endpoints
             app.MapGet("/api/search", SearchAsync)
                 .WithName("Search")
                 .WithSummary("Search indexed files. An empty q lists files newest first, with the same filters.");
+            app.MapPost("/api/search/picture", SearchPictureAsync)
+                .WithSummary("Takes a picture as the request body and returns a token to search with as like:<token>.");
             return app;
+        }
+
+        private static async Task<IResult> SearchPictureAsync(HttpRequest http, ImageSearch images, CancellationToken cancellationToken)
+        {
+            if (http.ContentLength > ImageSearch.MaxPictureBytes)
+            {
+                return TypedResults.Problem($"Use a picture of at most {ImageSearch.MaxPictureBytes / (1024 * 1024)} MB.", statusCode: StatusCodes.Status413PayloadTooLarge);
+            }
+            using var body = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await http.Body.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                if (body.Length + read > ImageSearch.MaxPictureBytes)
+                {
+                    return TypedResults.Problem($"Use a picture of at most {ImageSearch.MaxPictureBytes / (1024 * 1024)} MB.", statusCode: StatusCodes.Status413PayloadTooLarge);
+                }
+                body.Write(buffer, 0, read);
+            }
+
+            try
+            {
+                return TypedResults.Ok(new PictureToken(await images.RememberPictureAsync(body.ToArray(), cancellationToken)));
+            }
+            catch (InvalidDataException ex)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["picture"] = [ex.Message] });
+            }
+            catch (ImageSearchUnavailableException ex)
+            {
+                return TypedResults.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
         }
 
         private static async Task<IResult> SearchAsync(

@@ -21,7 +21,7 @@ namespace Nunam.API.Services
     {
         public static readonly IReadOnlySet<string> Keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "path", "name", "rating", "safety", "type", "ext", "machine", "described", "by", "modified", "size", "person", "face",
+            "path", "name", "rating", "safety", "type", "ext", "machine", "described", "by", "modified", "size", "person", "face", "like",
         };
 
         private SearchQuery(string text, List<QueryFilter> filters)
@@ -33,6 +33,12 @@ namespace Nunam.API.Services
         /// <summary>The words left once filters are taken out, for full-text and semantic search.</summary>
         public string Text { get; }
         public IReadOnlyList<QueryFilter> Filters { get; }
+
+        /// <summary>
+        /// The picture to rank by, from <c>like:</c>: a file's id, or the token of a picture uploaded to search
+        /// with. It orders results rather than filtering them, so <see cref="ToSql"/> leaves it out.
+        /// </summary>
+        public string? Picture => Filters.FirstOrDefault(f => f.Key == "like" && !f.Negated)?.Value;
 
         public static SearchQuery Parse(string? query)
         {
@@ -91,6 +97,12 @@ namespace Nunam.API.Services
             var index = 0;
             foreach (var group in Filters.GroupBy(f => f.Key))
             {
+                if (group.Key == "like")
+                {
+                    errors.AddRange(group.Where(f => f.Negated).Select(f => $"{f.Raw}: a picture can't be excluded."));
+                    if (group.Count(f => !f.Negated) > 1) errors.Add("Search with one picture at a time.");
+                    continue;
+                }
                 var positive = new List<string>();
                 foreach (var filter in group)
                 {

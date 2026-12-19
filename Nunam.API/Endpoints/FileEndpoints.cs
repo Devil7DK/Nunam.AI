@@ -51,6 +51,7 @@ namespace Nunam.API.Endpoints
                     Content = f.Content!.Substring(0, MaxContentChars),
                     ContentLength = f.Content == null ? 0 : f.Content.Length,
                     HasPreview = f.PreviewImage != null,
+                    HasImageEmbedding = f.ImageEmbedding != null,
                     HasEmbedding = f.Embedding != null,
                     f.Safety,
                     f.SafetySource,
@@ -72,7 +73,7 @@ namespace Nunam.API.Endpoints
                 file.DescriptionModel, file.DescriptionProvider, file.DescribedAt,
                 file.Metadata is null ? null : JsonDocument.Parse(file.Metadata).RootElement.Clone(),
                 file.Content, file.ContentLength, file.ContentLength > MaxContentChars,
-                file.HasPreview, file.HasEmbedding, file.Safety, file.SafetySource, file.SafetyScore, relay.IsServing(file.MachineId),
+                file.HasPreview, file.HasImageEmbedding, file.HasEmbedding, file.Safety, file.SafetySource, file.SafetyScore, relay.IsServing(file.MachineId),
                 relay.IsServing(file.MachineId) && converter.CanConvert(file.Extension, file.SizeBytes), faces));
         }
 

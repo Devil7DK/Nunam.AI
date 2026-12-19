@@ -24,6 +24,7 @@ namespace Nunam.API.Contracts
         int ContentLength,
         bool ContentTruncated,
         bool HasPreview,
+        bool HasImageEmbedding,
         bool HasEmbedding,
         ImageSafety? Safety,
         SafetySource? SafetySource,

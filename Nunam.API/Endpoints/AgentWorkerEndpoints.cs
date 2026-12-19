@@ -5,6 +5,7 @@ using Nunam.API.Auth;
 using Nunam.API.Services;
 using Nunam.Core.Agents;
 using Nunam.Core.AI;
+using Nunam.Core.AI.Images;
 using Nunam.Core.Data;
 using Nunam.Core.Entities;
 using Nunam.Core.Jobs;
@@ -30,7 +31,7 @@ namespace Nunam.API.Endpoints
         }
 
         private static bool IsWorkerKind(IndexJobKind kind) =>
-            kind is IndexJobKind.Describe or IndexJobKind.Embed or IndexJobKind.Classify or IndexJobKind.Faces;
+            kind is IndexJobKind.Describe or IndexJobKind.Embed or IndexJobKind.Classify or IndexJobKind.Faces or IndexJobKind.ImageEmbed;
 
         /// <summary>
         /// Claims jobs with what the worker needs from each file: the preview to describe or rate, or the
@@ -42,7 +43,7 @@ namespace Nunam.API.Endpoints
             if (!IsWorkerKind(request.Kind)) return KindProblem();
 
             var describe = request.Kind is IndexJobKind.Describe or IndexJobKind.Classify;
-            var needsPreview = describe || request.Kind == IndexJobKind.Faces;
+            var needsPreview = describe || request.Kind is IndexJobKind.Faces or IndexJobKind.ImageEmbed;
             var contentLimit = Math.Clamp(request.ContentCharLimit, 0, 100_000);
             List<IndexJob> jobs;
             if (describe && request.ProviderId is { } providerId)
@@ -225,7 +226,7 @@ namespace Nunam.API.Endpoints
             var jobs = await db.IndexJobs.AsTracking()
                 .Where(j => ids.Contains(j.Id) && j.Status == IndexJobStatus.Processing
                     && (j.Kind == IndexJobKind.Describe || j.Kind == IndexJobKind.Embed || j.Kind == IndexJobKind.Classify
-                        || j.Kind == IndexJobKind.Faces))
+                        || j.Kind == IndexJobKind.Faces || j.Kind == IndexJobKind.ImageEmbed))
                 .ToDictionaryAsync(j => j.Id, cancellationToken);
             var queue = new JobQueue(db);
             var newFaces = new List<Face>();
@@ -270,6 +271,15 @@ namespace Nunam.API.Endpoints
                             }
                             newFaces.AddRange(await faceGrouping.ReplaceAsync(file, found, cancellationToken));
                         }
+                        else if (job.Kind == IndexJobKind.ImageEmbed)
+                        {
+                            if (result.Embedding is not { Length: ImageModel.Dimensions } picture)
+                            {
+                                Fail(job, $"The image vector has {result.Embedding?.Length ?? 0} dimensions; the index holds {ImageModel.Dimensions}.");
+                                break;
+                            }
+                            file.ImageEmbedding = new Vector(picture);
+                        }
                         else if (result.Embedding is { } vector && vector.Length == dimensions)
                         {
                             file.Embedding = new Vector(vector);
@@ -285,6 +295,7 @@ namespace Nunam.API.Endpoints
                             IndexJobKind.Describe => IndexJobStage.Describe,
                             IndexJobKind.Classify => IndexJobStage.Classify,
                             IndexJobKind.Faces => IndexJobStage.Faces,
+                            IndexJobKind.ImageEmbed => IndexJobStage.ImageEmbed,
                             _ => IndexJobStage.Embed,
                         };
                         job.Error = null;
