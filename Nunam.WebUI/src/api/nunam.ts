@@ -13,6 +13,8 @@ export interface SearchParams {
   described?: boolean;
   /** Comma-separated ratings (safe, sensitive, explicit, unrated). */
   safety?: string;
+  /** Leave out images rated explicit; the server does unless this is false. */
+  safeSearch?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -575,6 +577,8 @@ export interface PersonSummary {
   /** Photos you can see with this person in them. */
   faces: number;
   coverFaceId: string;
+  /** The cover comes from an image rated explicit, as the person has no other face. */
+  coverExplicit: boolean;
 }
 
 export const faceImageUrl = (id: string, size = 160) => `/api/faces/${id}/image?size=${size}`;

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Filters } from '@/hooks/useUrlState';
+import type { ExplicitImages } from '@/lib/explicitImages';
 import { cn } from '@/lib/utils';
 
 const types: { value: FileType | ''; label: string }[] = [
@@ -22,7 +23,15 @@ interface Props {
   filters: Filters;
   machines: MachineSummary[];
   onChange: (patch: Partial<Filters>) => void;
+  explicitImages: ExplicitImages;
+  onExplicitImagesChange: (value: ExplicitImages) => void;
 }
+
+const explicitChoices: { value: ExplicitImages; label: string; title: string }[] = [
+  { value: 'hide', label: 'Hide', title: 'SafeSearch: leave images rated explicit out of results' },
+  { value: 'blur', label: 'Blur', title: 'Show them blurred; click one to see it' },
+  { value: 'show', label: 'Show', title: 'Show them as they are' },
+];
 
 function Label({ children, htmlFor }: { children: React.ReactNode; htmlFor?: string }) {
   return (
@@ -32,7 +41,7 @@ function Label({ children, htmlFor }: { children: React.ReactNode; htmlFor?: str
   );
 }
 
-export function FilterPanel({ filters, machines, onChange }: Props) {
+export function FilterPanel({ filters, machines, onChange, explicitImages, onExplicitImagesChange }: Props) {
   const active = filters.type || filters.machine || filters.ext || filters.from || filters.to || filters.described || filters.safety;
 
   return (
@@ -143,6 +152,33 @@ export function FilterPanel({ filters, machines, onChange }: Props) {
             <SelectItem value="unrated">Not rated yet</SelectItem>
           </SelectContent>
         </Select>
+      </div>
+
+      <div>
+        <Label>Explicit images</Label>
+        <div role="radiogroup" aria-label="Explicit images" className="grid grid-cols-3 rounded-md border p-0.5">
+          {explicitChoices.map((choice) => (
+            <button
+              key={choice.value}
+              type="button"
+              role="radio"
+              aria-checked={explicitImages === choice.value}
+              title={choice.title}
+              onClick={() => onExplicitImagesChange(choice.value)}
+              className={cn(
+                'rounded-sm px-2 py-1 text-sm',
+                explicitImages === choice.value ? 'bg-secondary font-medium text-secondary-foreground' : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {choice.label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {explicitImages === 'hide'
+            ? filters.safety === 'explicit' ? 'SafeSearch is on, so nothing rated explicit is shown.' : 'SafeSearch is on.'
+            : 'Back to Hide the next time Nunam opens.'}
+        </p>
       </div>
 
       {active && (

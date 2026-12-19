@@ -2,6 +2,7 @@ import { previewUrl, type SearchResult } from '@/api/nunam';
 import { CopyPathButton } from '@/components/CopyPathButton';
 import { FileIcon } from '@/components/FileIcon';
 import { Highlighted } from '@/components/Highlighted';
+import { Blurred } from '@/components/Blurred';
 import { Badge } from '@/components/ui/badge';
 import { formatBytes, formatDate } from '@/lib/format';
 
@@ -13,13 +14,15 @@ export function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: (
     <li className="group relative flex gap-3 border-b px-1 py-3 last:border-b-0 hover:bg-muted/40 sm:gap-4 sm:px-2">
       <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted/50 sm:size-16">
         {result.hasPreview ? (
-          <img
-            src={previewUrl(result.id, 128)}
-            alt=""
-            loading="lazy"
-            // Photos fill the tile; a rendered page is mostly margin, so it's shown whole.
-            className={result.fileType === 'image' || result.fileType === 'video' ? 'size-full object-cover' : 'size-full bg-white object-contain'}
-          />
+          <Blurred explicit={result.safety === 'explicit'} compact className="size-full">
+            <img
+              src={previewUrl(result.id, 128)}
+              alt=""
+              loading="lazy"
+              // Photos fill the tile; a rendered page is mostly margin, so it's shown whole.
+              className={result.fileType === 'image' || result.fileType === 'video' ? 'size-full object-cover' : 'size-full bg-white object-contain'}
+            />
+          </Blurred>
         ) : (
           <FileIcon type={result.fileType} className="size-6 text-muted-foreground" />
         )}

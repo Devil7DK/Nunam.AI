@@ -20,6 +20,7 @@ import { useRoute } from '@/hooks/useRoute';
 import { useSearch } from '@/hooks/useSearch';
 import { useTheme } from '@/hooks/useTheme';
 import { useUrlState } from '@/hooks/useUrlState';
+import { ExplicitImagesContext, type ExplicitImages } from '@/lib/explicitImages';
 
 const STATUS_REFRESH_MS = 60_000;
 
@@ -33,6 +34,8 @@ export default function App() {
   const [open, setOpen] = useState<SearchResult | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
+  // Deliberately not in the URL or storage: every visit starts with SafeSearch on.
+  const [explicitImages, setExplicitImages] = useState<ExplicitImages>('hide');
 
   const query = useDebouncedValue(filters.q.trim(), 300);
   const ext = useDebouncedValue(filters.ext, 500);
@@ -48,8 +51,9 @@ export default function App() {
       to: filters.to || undefined,
       described: filters.described ? filters.described === 'with' : undefined,
       safety: filters.safety || undefined,
+      safeSearch: explicitImages === 'hide',
     }),
-    [query, filters.mode, filters.type, filters.machine, ext, filters.from, filters.to, filters.described, filters.safety],
+    [query, filters.mode, filters.type, filters.machine, ext, filters.from, filters.to, filters.described, filters.safety, explicitImages],
   );
   const search = useSearch(params);
 
@@ -95,74 +99,84 @@ export default function App() {
 
   if (route.page === 'machines' || route.page === 'ai' || route.page === 'people') {
     return (
-      <div className="min-h-svh bg-background text-foreground">
-        <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-          <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-            <button type="button" className="text-lg font-semibold tracking-tight" onClick={() => navigate('/')}>Nunam</button>
-            <div className="flex-1" />
-            {headerActions}
-          </div>
-        </header>
-        {route.page === 'machines'
-          ? <MachinesPage machineId={route.machineId} onNavigate={navigate} />
-          : route.page === 'people'
-            ? <PeoplePage onSearch={searchFor} />
-          : user.role === 'admin'
-            ? <AIPage onNavigate={(path) => { window.location.href = path; }} />
-            : <p className="mx-auto max-w-4xl px-4 py-6 text-sm text-muted-foreground">Only admins can see the AI settings.</p>}
-      </div>
+      <ExplicitImagesContext value={explicitImages}>
+        <div className="min-h-svh bg-background text-foreground">
+          <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+            <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+              <button type="button" className="text-lg font-semibold tracking-tight" onClick={() => navigate('/')}>Nunam</button>
+              <div className="flex-1" />
+              {headerActions}
+            </div>
+          </header>
+          {route.page === 'machines'
+            ? <MachinesPage machineId={route.machineId} onNavigate={navigate} />
+            : route.page === 'people'
+              ? <PeoplePage onSearch={searchFor} />
+            : user.role === 'admin'
+              ? <AIPage onNavigate={(path) => { window.location.href = path; }} />
+              : <p className="mx-auto max-w-4xl px-4 py-6 text-sm text-muted-foreground">Only admins can see the AI settings.</p>}
+        </div>
+      </ExplicitImagesContext>
     );
   }
 
   return (
-    <div className="min-h-svh bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <h1 className="text-lg font-semibold tracking-tight">Nunam</h1>
-            <div className="flex-1">
-              <StatusLine status={status} onClick={() => setShowStatus(true)} />
+    <ExplicitImagesContext value={explicitImages}>
+      <div className="min-h-svh bg-background text-foreground">
+        <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <h1 className="text-lg font-semibold tracking-tight">Nunam</h1>
+              <div className="flex-1">
+                <StatusLine status={status} onClick={() => setShowStatus(true)} />
+              </div>
+              {headerActions}
             </div>
-            {headerActions}
+            <SearchBar
+              query={filters.q}
+              mode={filters.mode}
+              onQueryChange={(q) => setFilters({ q })}
+              onModeChange={(mode) => setFilters({ mode })}
+            />
           </div>
-          <SearchBar
-            query={filters.q}
-            mode={filters.mode}
-            onQueryChange={(q) => setFilters({ q })}
-            onModeChange={(mode) => setFilters({ mode })}
-          />
+        </header>
+
+        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-4 lg:grid-cols-[13rem_1fr]">
+          <aside className="lg:sticky lg:top-32 lg:self-start">
+            <Button
+              variant="outline"
+              size="sm"
+              className="lg:hidden"
+              onClick={() => setShowFilters((v) => !v)}
+              aria-expanded={showFilters}
+            >
+              <SlidersHorizontal />
+              Filters{activeFilters > 0 && ` (${activeFilters})`}
+            </Button>
+            <div className={showFilters ? 'mt-3 lg:mt-0' : 'hidden lg:block'}>
+              <FilterPanel
+                filters={filters}
+                machines={machines}
+                onChange={setFilters}
+                explicitImages={explicitImages}
+                onExplicitImagesChange={setExplicitImages}
+              />
+            </div>
+          </aside>
+
+          <main className="min-w-0">
+            {status?.machines.length === 0 && (
+              <p className="mb-4 rounded-md border px-3 py-2 text-sm text-muted-foreground">
+                No machines are shared with you yet, so there is nothing to search. Ask an admin or a machine's owner to share one.
+              </p>
+            )}
+            <SearchResults state={search} browsing={parseQuery(query).text === ''} filtered={parseQuery(query).filters.length > 0} onOpen={setOpen} />
+          </main>
         </div>
-      </header>
 
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-4 lg:grid-cols-[13rem_1fr]">
-        <aside className="lg:sticky lg:top-32 lg:self-start">
-          <Button
-            variant="outline"
-            size="sm"
-            className="lg:hidden"
-            onClick={() => setShowFilters((v) => !v)}
-            aria-expanded={showFilters}
-          >
-            <SlidersHorizontal />
-            Filters{activeFilters > 0 && ` (${activeFilters})`}
-          </Button>
-          <div className={showFilters ? 'mt-3 lg:mt-0' : 'hidden lg:block'}>
-            <FilterPanel filters={filters} machines={machines} onChange={setFilters} />
-          </div>
-        </aside>
-
-        <main className="min-w-0">
-          {status?.machines.length === 0 && (
-            <p className="mb-4 rounded-md border px-3 py-2 text-sm text-muted-foreground">
-              No machines are shared with you yet, so there is nothing to search. Ask an admin or a machine's owner to share one.
-            </p>
-          )}
-          <SearchResults state={search} browsing={parseQuery(query).text === ''} filtered={parseQuery(query).filters.length > 0} onOpen={setOpen} />
-        </main>
+        <PreviewModal result={open} onClose={() => setOpen(null)} onSearch={(q) => { setOpen(null); setFilters({ q }); }} />
+        {status && <IndexStatusDialog status={status} open={showStatus} onOpenChange={setShowStatus} />}
       </div>
-
-      <PreviewModal result={open} onClose={() => setOpen(null)} onSearch={(q) => { setOpen(null); setFilters({ q }); }} />
-      {status && <IndexStatusDialog status={status} open={showStatus} onOpenChange={setShowStatus} />}
-    </div>
+    </ExplicitImagesContext>
   );
 }

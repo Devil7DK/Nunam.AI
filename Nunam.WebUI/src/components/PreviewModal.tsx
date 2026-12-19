@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink, FileText, Search, UserRound, UserX } from 'lucide-react';
 import { ApiError, assignFace, contentUrl, mergePeople, updatePerson, type PersonSummary, faceImageUrl, getFile, getFileText, pdfUrl, previewUrl, type FileFace, type FileDetails, type SearchResult } from '@/api/nunam';
+import { Blurred } from '@/components/Blurred';
 import { CopyPathButton } from '@/components/CopyPathButton';
 import { FileIcon } from '@/components/FileIcon';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatBytes, formatDateTime } from '@/lib/format';
 import { personQuery } from '@/lib/people';
+import { useExplicitImages } from '@/lib/explicitImages';
 import { safetyLabels } from '@/lib/safety';
 
 const metadataLabels: Record<string, string> = {
@@ -193,8 +195,9 @@ function MediaPlayer({ details }: { details: FileDetails }) {
   );
 }
 
-function FaceTile({ face, onHover, onSearch, onChanged }: {
+function FaceTile({ face, blurred, onHover, onSearch, onChanged }: {
   face: FileFace;
+  blurred: boolean;
   onHover: (id: string | null) => void;
   onSearch: (query: string) => void;
   onChanged: (face: FileFace) => void;
@@ -242,7 +245,9 @@ function FaceTile({ face, onHover, onSearch, onChanged }: {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" className="block w-full text-left" title={face.personName ?? 'Unknown'}>
-            <img src={faceImageUrl(face.id, 160)} alt="" className="aspect-square w-full rounded-md border object-cover" loading="lazy" />
+            <span className="block overflow-hidden rounded-md border">
+              <img src={faceImageUrl(face.id, 160)} alt="" className={`aspect-square w-full object-cover ${blurred ? 'scale-110 blur-lg' : ''}`} loading="lazy" />
+            </span>
             <span className={`mt-1 block truncate text-xs ${face.personName ? '' : 'text-muted-foreground'}`}>
               {face.personName ?? (face.personId ? 'Unnamed' : 'Unknown')}
             </span>
@@ -305,6 +310,8 @@ export function PreviewModal({ result, onClose, onSearch }: {
 }) {
   const [loaded, setLoaded] = useState<{ id: string; details: FileDetails | null; error: string | null } | null>(null);
   const [hoverFace, setHoverFace] = useState<string | null>(null);
+  const [revealedId, setRevealedId] = useState<string | null>(null);
+  const explicitImages = useExplicitImages();
 
   useEffect(() => {
     if (!result) return;
@@ -322,6 +329,11 @@ export function PreviewModal({ result, onClose, onSearch }: {
   const current = loaded && result && loaded.id === result.id ? loaded : null;
   const details = current?.details ?? null;
   const error = current?.error ?? null;
+  // One click reveals the preview, the video and the faces together.
+  const explicit = (details?.safety ?? result?.safety) === 'explicit';
+  const revealed = revealedId !== null && revealedId === result?.id;
+  const reveal = () => setRevealedId(result?.id ?? null);
+  const blurred = explicit && explicitImages !== 'show' && !revealed;
 
   const location = details?.metadata?.latitude !== undefined && details?.metadata?.longitude !== undefined
     ? `${details.metadata.latitude},${details.metadata.longitude}`
@@ -361,16 +373,22 @@ export function PreviewModal({ result, onClose, onSearch }: {
             </DialogHeader>
 
             <div className="flex-1 overflow-y-auto px-5 py-4">
-              {details && <MediaPlayer key={details.id} details={details} />}
+              {details && (
+                <Blurred explicit={explicit && details.fileType === 'video'} label="See video" revealed={revealed} onReveal={reveal} className="mb-4 rounded-md">
+                  <MediaPlayer key={details.id} details={details} />
+                </Blurred>
+              )}
               {details && <PdfViewer key={details.id} details={details} />}
               {details && <DocumentPreview key={details.id} details={details} />}
               {result.hasPreview && !(details && showsFile(details)) && (
                 <div className="relative mx-auto mb-4 w-fit">
-                  <img
-                    src={previewUrl(result.id, 1024)}
-                    alt={details?.description ?? result.fileName}
-                    className="block max-h-[50vh] rounded-md border object-contain"
-                  />
+                  <Blurred explicit={explicit} revealed={revealed} onReveal={reveal} className="rounded-md">
+                    <img
+                      src={previewUrl(result.id, 1024)}
+                      alt={details?.description ?? result.fileName}
+                      className="block max-h-[50vh] rounded-md border object-contain"
+                    />
+                  </Blurred>
                   {details?.faces.filter((f) => f.id === hoverFace).map((f) => (
                     <span
                       key={f.id}
@@ -400,6 +418,7 @@ export function PreviewModal({ result, onClose, onSearch }: {
                           <FaceTile
                             key={face.id}
                             face={face}
+                            blurred={blurred}
                             onHover={setHoverFace}
                             onSearch={onSearch}
                             onChanged={(changed) => setLoaded((l) => l?.details

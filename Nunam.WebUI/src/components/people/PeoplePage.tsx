@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, EyeOff, MoreHorizontal, Search } from 'lucide-react';
 import { ApiError, faceImageUrl, getPeople, mergePeople, updatePerson, type PersonSummary } from '@/api/nunam';
+import { Blurred } from '@/components/Blurred';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
@@ -56,14 +57,16 @@ function PersonCard({ person, onSearch, onChanged }: {
 
   return (
     <li className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={() => onSearch(personQuery(person))}
-        className="overflow-hidden rounded-md border bg-muted"
-        title={`Photos of ${person.name ?? 'this person'}`}
-      >
-        <img src={faceImageUrl(person.coverFaceId, 256)} alt={person.name ?? 'Unnamed person'} className="aspect-square w-full object-cover" loading="lazy" />
-      </button>
+      <Blurred explicit={person.coverExplicit} className="rounded-md border">
+        <button
+          type="button"
+          onClick={() => onSearch(personQuery(person))}
+          className="block w-full overflow-hidden rounded-md border bg-muted"
+          title={`Photos of ${person.name ?? 'this person'}`}
+        >
+          <img src={faceImageUrl(person.coverFaceId, 256)} alt={person.name ?? 'Unnamed person'} className="aspect-square w-full object-cover" loading="lazy" />
+        </button>
+      </Blurred>
       {editing ? (
         <form
           onSubmit={(e) => {
