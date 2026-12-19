@@ -30,8 +30,8 @@ namespace Nunam.API.Endpoints
             indexer.MapGet("/", GetAsync);
             indexer.MapGet("/logs", GetLogsAsync);
             indexer.MapPost("/commands", SendCommandAsync);
-            indexer.MapPost("/reparse-unpreviewed", ReparseUnpreviewedAsync)
-                .WithSummary("Queues the machine's images without a preview to be parsed again, after its preview size limit went up.");
+            indexer.MapPost("/reparse-skipped", ReparseSkippedAsync)
+                .WithSummary("Queues the machine's images without a preview and unrecognized files without content to be parsed again.");
             indexer.MapPut("/settings", SaveSettingsAsync);
             return app;
         }
@@ -174,9 +174,10 @@ namespace Nunam.API.Endpoints
 
         /// <summary>
         /// A scan skips files that haven't changed, so images left without a preview by an earlier, lower
-        /// <c>MaxPreviewMb</c> stay that way until queued here. Ones still over the limit are skipped again.
+        /// <c>MaxPreviewMb</c>, and text files an older indexer didn't recognize (a <c>Dockerfile</c>), stay
+        /// that way until queued here. Ones that still can't be read are skipped again.
         /// </summary>
-        private static async Task<Results<Ok<ReparseResult>, NotFound, ProblemHttpResult>> ReparseUnpreviewedAsync(
+        private static async Task<Results<Ok<ReparseResult>, NotFound, ProblemHttpResult>> ReparseSkippedAsync(
             Guid machineId, ClaimsPrincipal user, MachineScope scope, NunamDbContext db, CancellationToken cancellationToken)
         {
             if (!await CanManageVisibleAsync(user, scope, machineId, cancellationToken)) return TypedResults.NotFound();
@@ -187,7 +188,8 @@ namespace Nunam.API.Endpoints
                 INSERT INTO index_jobs (id, machine_id, path, kind, status, stage, attempts, created, last_modified)
                 SELECT gen_random_uuid(), f.machine_id, f.path, 'Parse', 'Pending', 'None', 0, now(), now()
                 FROM files f
-                WHERE f.machine_id = {machineId} AND f.file_type = 'Image' AND f.preview_image IS NULL
+                WHERE f.machine_id = {machineId}
+                  AND ((f.file_type = 'Image' AND f.preview_image IS NULL) OR (f.file_type = 'Other' AND f.content IS NULL))
                   AND NOT EXISTS (
                       SELECT 1 FROM index_jobs j
                       WHERE j.machine_id = f.machine_id AND j.path = f.path
