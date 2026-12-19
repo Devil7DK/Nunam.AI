@@ -30,7 +30,7 @@ A search runs two ways at once and merges the two rankings:
 - **Keywords** match file names and the words inside documents, OCR text and AI descriptions, with highlighted snippets.
 - **Meaning** compares the query's vector with each file's, so "when is the electricity bill due" finds a scanned bill, and "photo from a holiday" finds the photo, even when no word matches.
 
-Either can also be used alone, and results can be narrowed by type, machine, extension, date, AI description and image rating. If Ollama is unreachable, search falls back to keywords, and new files wait in the queue until it is back.
+Either can also be used alone, and results can be narrowed by type, machine, extension, date, AI description and image rating. Images rated explicit are left out unless *Explicit images* in the filters is set to Blur (shown blurred until clicked) or Show; it goes back to Hide every time Nunam is opened. If Ollama is unreachable, search falls back to keywords, and new files wait in the queue until it is back.
 
 ### Filters in the search box
 
