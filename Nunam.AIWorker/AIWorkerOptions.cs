@@ -65,6 +65,15 @@ namespace Nunam.AIWorker
         /// <summary>Faces narrower than this many pixels in the preview are dropped: too small to tell people apart.</summary>
         public int FaceMinPixels { get; set; } = 40;
 
+        /// <summary>Holds SigLIP's vision model for image search; relative to the worker's folder. The image ships it.</summary>
+        public string ImageModelFolder { get; set; } = "models";
+
+        /// <summary>ImageEmbed jobs claimed per poll and read in one run of the model.</summary>
+        public int ImageEmbedBatchSize { get; set; } = 8;
+
+        /// <summary>CPU threads the model may use; 0 for all.</summary>
+        public int ImageEmbedThreads { get; set; } = 0;
+
         /// <summary>Claims per job before a job that keeps stopping the worker is failed.</summary>
         public int MaxAttempts { get; set; } = 3;
     }

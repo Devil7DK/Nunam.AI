@@ -27,6 +27,7 @@ builder.Services.AddHostedService<ClassifyWorker>();
 builder.Services.AddHostedService<DescribeWorker>();
 builder.Services.AddHostedService<EmbedWorker>();
 builder.Services.AddHostedService<FaceWorker>();
+builder.Services.AddHostedService<ImageEmbedWorker>();
 
 var host = builder.Build();
 host.Run();

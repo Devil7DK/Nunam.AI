@@ -30,4 +30,8 @@ COPY --from=publish /app/publish .
 ADD --chmod=755 --checksum=sha256:432763a6899ebc418c55f784b98f90565e5fc694c778d2ffcb0294b12f6a7404 \
     https://huggingface.co/AdamCodd/vit-base-nsfw-detector/resolve/8587de998f441aac03fdd57a85d2e4cb808c7d64/onnx/model_quantized.onnx \
     /app/models/vit-base-nsfw-detector-q8.onnx
+# SigLIP's vision model, for image search; ImageModel pins the same files and hashes.
+ADD --chmod=755 --checksum=sha256:ef14a954f3d57e1806666432bd9785004c1dc27100aa260eee0cb0f10a5de058 \
+    https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239/onnx/vision_model_quantized.onnx \
+    /app/models/siglip-vision-q8.onnx
 ENTRYPOINT ["dotnet", "Nunam.AIWorker.dll"]
