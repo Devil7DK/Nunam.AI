@@ -53,14 +53,16 @@ namespace Nunam.API.Endpoints
                     p.Name,
                     p.Hidden,
                     Faces = visible.Where(f => f.PersonId == p.Id).Select(f => f.FileId).Distinct().Count(),
-                    Cover = visible.Where(f => f.PersonId == p.Id).OrderByDescending(f => f.Score).Select(f => (Guid?)f.Id).FirstOrDefault(),
+                    Cover = visible.Where(f => f.PersonId == p.Id)
+                        .OrderBy(f => f.File.Safety == ImageSafety.Explicit).ThenByDescending(f => f.Score)
+                        .Select(f => new { f.Id, Explicit = f.File.Safety == ImageSafety.Explicit }).FirstOrDefault(),
                 })
                 .Where(p => p.Faces > 0)
                 .OrderBy(p => p.Name == null)
                 .ThenByDescending(p => p.Faces)
                 .ThenBy(p => p.Name)
                 .Take(MaxPeople)
-                .Select(p => new PersonSummary(p.Id, p.Name, p.Hidden, p.Faces, p.Cover!.Value))
+                .Select(p => new PersonSummary(p.Id, p.Name, p.Hidden, p.Faces, p.Cover!.Id, p.Cover.Explicit))
                 .ToListAsync(cancellationToken);
         }
 
@@ -85,7 +87,8 @@ namespace Nunam.API.Endpoints
                         .Select(p => new { p.Id, p.Name, p.Hidden }).FirstOrDefaultAsync(cancellationToken);
                     if (other is not null)
                     {
-                        var cover = await visible.Where(f => f.PersonId == other.Id).OrderByDescending(f => f.Score)
+                        var cover = await visible.Where(f => f.PersonId == other.Id)
+                            .OrderBy(f => f.File.Safety == ImageSafety.Explicit).ThenByDescending(f => f.Score)
                             .Select(f => (Guid?)f.Id).FirstOrDefaultAsync(cancellationToken);
                         var count = await visible.Where(f => f.PersonId == other.Id).Select(f => f.FileId).Distinct().CountAsync(cancellationToken);
                         return TypedResults.Conflict(new PersonSummary(other.Id, other.Name, other.Hidden, count, cover ?? Guid.Empty));

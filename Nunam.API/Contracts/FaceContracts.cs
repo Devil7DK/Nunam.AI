@@ -2,7 +2,8 @@ namespace Nunam.API.Contracts
 {
     /// <param name="Faces">Files the user can see with this person in them.</param>
     /// <param name="CoverFaceId">The clearest of them, for the thumbnail.</param>
-    public record PersonSummary(Guid Id, string? Name, bool Hidden, int Faces, Guid CoverFaceId);
+    /// <param name="CoverExplicit">The cover comes from an image rated explicit: the person has no other face.</param>
+    public record PersonSummary(Guid Id, string? Name, bool Hidden, int Faces, Guid CoverFaceId, bool CoverExplicit = false);
 
     /// <param name="Name">Empty takes the name away.</param>
     public record PersonUpdate(string? Name, bool? Hidden);
