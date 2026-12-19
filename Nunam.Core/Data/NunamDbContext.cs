@@ -60,6 +60,7 @@ namespace Nunam.Core.Data
                     .HasOperators("vector_cosine_ops");
 
                 e.Property(f => f.FileType).HasConversion<string>();
+                e.Property(f => f.MediaType).HasMaxLength(100);
                 e.Property(f => f.Safety).HasConversion<string>();
                 e.Property(f => f.SafetySource).HasConversion<string>();
                 e.Property(f => f.Metadata).HasColumnType("jsonb");

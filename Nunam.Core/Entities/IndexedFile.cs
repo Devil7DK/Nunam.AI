@@ -14,6 +14,9 @@ namespace Nunam.Core.Entities
         public long? SizeBytes { get; set; }
         public FileType FileType { get; set; }
 
+        /// <summary>The audio or video format found in the file's first bytes, which can disagree with its extension.</summary>
+        public string? MediaType { get; set; }
+
         public DateTimeOffset? FileCreatedAt { get; set; }
         public DateTimeOffset? FileModifiedAt { get; set; }
         public DateTimeOffset IndexedAt { get; set; }

@@ -56,7 +56,8 @@ namespace Nunam.Core.Agents
     public record ParsedFile(
         string FileName, string Extension, long SizeBytes, FileType FileType,
         DateTimeOffset CreatedAt, DateTimeOffset ModifiedAt,
-        string? Content, string? Metadata, byte[]? PreviewImage, bool NeedsDescribe, SafetyVerdict? Safety = null);
+        string? Content, string? Metadata, byte[]? PreviewImage, bool NeedsDescribe, SafetyVerdict? Safety = null,
+        string? MediaType = null);
 
     public record PendingCommand(Guid Id, IndexerCommandKind Kind, string RequestedBy);
 
