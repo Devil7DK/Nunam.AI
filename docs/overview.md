@@ -29,8 +29,11 @@ A search runs two ways at once and merges the two rankings:
 
 - **Keywords** match file names and the words inside documents, OCR text and AI descriptions, with highlighted snippets.
 - **Meaning** compares the query's vector with each file's, so "when is the electricity bill due" finds a scanned bill, and "photo from a holiday" finds the photo, even when no word matches.
+- **Looks** compares the words with what each image and video preview shows, so "a little child" finds photos of children with no description at all.
 
-Either can also be used alone, and results can be narrowed by type, machine, extension, date, AI description and image rating. Images rated explicit are left out unless *Explicit images* in the filters is set to Blur (shown blurred until clicked) or Show; it goes back to Hide every time Nunam is opened. If Ollama is unreachable, search falls back to keywords, and new files wait in the queue until it is back.
+To search with a picture, drop it on the search box, paste it, or pick it with the button beside the box: images that look like it come first, and words and filters typed with it still apply. A file's preview has a *Similar images* button that does the same with that file.
+
+Keywords or meaning can also be used alone, and results can be narrowed by type, machine, extension, date, AI description and image rating. Images rated explicit are left out unless *Explicit images* in the filters is set to Blur (shown blurred until clicked) or Show; it goes back to Hide every time Nunam is opened. If Ollama is unreachable, search falls back to keywords, and new files wait in the queue until it is back.
 
 ### Filters in the search box
 
@@ -48,6 +51,7 @@ Filters can be typed along with the words; the box shows each as a chip, and the
 | `modified:2024`, `modified:2024-03`, `modified:>2024-03-01`, `modified:2023..2024` | modified in a year, month or day, after or before one, or between two |
 | `size:>10mb`, `size:1mb..5mb` | size, in b, kb, mb, gb or tb |
 | `person:Amma`, `person:"Amma Appa"` | photos of someone named on the *People* page; `*` allowed |
+| `like:<file id>` | images that look like that file, most alike first; set by *Similar images* and by searching with a picture |
 
 A leading `-` excludes (`-path:/WhatsApp/`), and quotes keep spaces in a value (`path:"My Pictures"`). Different filters must all match; the same filter twice matches either value. Filters alone, without words, list the matching files newest first. `beach rating:safe path:/Pictures/ -path:/WhatsApp/` finds beach photos rated safe under Pictures, outside WhatsApp folders.
 

@@ -6,8 +6,8 @@ The stack is `compose.yaml` beside this file. Its settings are in `.env`, which 
 | --- | --- | --- |
 | `nunam-ui` | the web UI, and the proxy to the API | `UI_HTTPS_PORT` (3443) and `UI_PORT` (3000, http) on the LAN |
 | `postgres` | the index: files, text, previews, vectors, accounts | inside the stack only, TLS only |
-| `nunam-api` | search, previews, sign-in, and what indexers and the AI worker call | inside the stack only, through `nunam-ui` |
-| `nunam-aiworker` | describes images with the providers on the AI page, embeds files with the Ollama server, and finds faces | nowhere; it takes jobs from the API |
+| `nunam-api` | search, previews, sign-in, and what indexers and the AI worker call; reads pictures and words searched with, with SigLIP on its CPU (about 300 MB more memory once used) | inside the stack only, through `nunam-ui` |
+| `nunam-aiworker` | describes images with the providers on the AI page, embeds files with the Ollama server, reads image previews for image search, and finds faces | nowhere; it takes jobs from the API |
 | `gotenberg` | converts Office documents to PDF when someone loads a preview (LibreOffice, about 840 MB of image) | the API only, on a network with no way out |
 | `migrations` | applies the schema, then exits | nowhere |
 
@@ -46,6 +46,10 @@ docker compose restart nunam-aiworker
 ```
 
 The worker checks their hashes and looks for them again every five minutes. Then turn faces on in the web UI under *AI* → *Faces*, and queue the images already indexed with *Find faces in existing images*.
+
+## Image search
+
+Searching with a picture, *Similar images* and finding images by words need each image's preview read once by the AI worker; new ones are read as they are indexed. The SigLIP models ship in the images. After updating to a release that adds image search, queue the images already indexed under *AI* → *Image search* → *Prepare existing images*. It runs on the worker's CPU, about 50 ms an image on a desktop processor.
 
 ## Updating
 
