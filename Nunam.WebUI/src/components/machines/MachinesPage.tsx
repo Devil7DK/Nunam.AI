@@ -4,7 +4,7 @@ import {
   deleteMachine,
   getIndexer,
   getIndexers,
-  reparseUnpreviewed,
+  reparseSkipped,
   sendIndexerCommand,
   type IndexerCommandKind,
   type IndexerDetails,
@@ -104,14 +104,14 @@ function Actions({ details, onSent }: { details: IndexerDetails; onSent: () => v
         variant="outline"
         size="sm"
         disabled={!remote || busy}
-        title={off ?? 'Parse images that got no preview again, after raising the largest image to preview. New previews are described and searched for faces like any other.'}
+        title={off ?? 'Parse images that got no preview, and files the indexer didn’t recognize, again: after raising the largest image to preview, or updating an indexer that missed text files with no extension, such as a Dockerfile.'}
         onClick={async () => {
           setBusy(true);
           setError(null);
           setNotice(null);
           try {
-            const { queued } = await reparseUnpreviewed(details.machineId);
-            setNotice(queued === 0 ? 'Every image has a preview or is already queued.' : `Queued ${queued.toLocaleString()} images to parse again.`);
+            const { queued } = await reparseSkipped(details.machineId);
+            setNotice(queued === 0 ? 'Nothing was skipped, or it is already queued.' : `Queued ${queued.toLocaleString()} files to parse again.`);
             onSent();
           } catch (e) {
             setError((e as Error).message);
@@ -120,7 +120,7 @@ function Actions({ details, onSent }: { details: IndexerDetails; onSent: () => v
           }
         }}
       >
-        <ImageUp />Re-read images without a preview
+        <ImageUp />Re-read skipped files
       </Button>
       {error && <p role="alert" className="w-full text-sm text-destructive">{error}</p>}
       {notice && <p className="w-full text-sm text-muted-foreground">{notice}</p>}
