@@ -30,8 +30,6 @@ namespace Nunam.API.Endpoints
             indexer.MapGet("/", GetAsync);
             indexer.MapGet("/logs", GetLogsAsync);
             indexer.MapPost("/commands", SendCommandAsync);
-            indexer.MapPost("/reparse-skipped", ReparseSkippedAsync)
-                .WithSummary("Queues the machine's images without a preview and unrecognized files without content to be parsed again.");
             indexer.MapPut("/settings", SaveSettingsAsync);
             return app;
         }
@@ -170,41 +168,6 @@ namespace Nunam.API.Endpoints
             logger.LogInformation("{User} sent {Command} to the indexer of machine {MachineId}", user.Identity.Name, kind, machineId);
             return TypedResults.Accepted((string?)null,
                 new IndexerCommandInfo(command.Id, command.Kind, command.Status, command.RequestedBy, command.Created, null, null));
-        }
-
-        private static readonly string[] PlayableExtensions =
-        [
-            ".mp4", ".m4v", ".webm", ".ogv", ".mov", ".mkv",
-            ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".wav", ".weba",
-        ];
-
-        /// <summary>
-        /// A scan skips files that haven't changed, so images left without a preview by an earlier, lower
-        /// <c>MaxPreviewMb</c>, text files an older indexer didn't recognize (a <c>Dockerfile</c>), and media
-        /// whose format it never sniffed stay that way until queued here. Ones that still can't be read are
-        /// skipped again. Media named like a format browsers play is left alone: its name already plays.
-        /// </summary>
-        private static async Task<Results<Ok<ReparseResult>, NotFound, ProblemHttpResult>> ReparseSkippedAsync(
-            Guid machineId, ClaimsPrincipal user, MachineScope scope, NunamDbContext db, CancellationToken cancellationToken)
-        {
-            if (!await CanManageVisibleAsync(user, scope, machineId, cancellationToken)) return TypedResults.NotFound();
-            if (await RemoteManagementOffAsync(db, machineId, cancellationToken) is { } off) return off;
-
-            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
-            var queued = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO index_jobs (id, machine_id, path, kind, status, stage, attempts, created, last_modified)
-                SELECT gen_random_uuid(), f.machine_id, f.path, 'Parse', 'Pending', 'None', 0, now(), now()
-                FROM files f
-                WHERE f.machine_id = {machineId}
-                  AND ((f.file_type = 'Image' AND f.preview_image IS NULL)
-                    OR (f.file_type = 'Other' AND f.content IS NULL)
-                    OR (f.file_type IN ('Video', 'Audio') AND f.media_type IS NULL AND NOT (lower(coalesce(f.extension, '')) = ANY({PlayableExtensions}))))
-                  AND NOT EXISTS (
-                      SELECT 1 FROM index_jobs j
-                      WHERE j.machine_id = f.machine_id AND j.path = f.path
-                        AND j.kind = 'Parse' AND j.status IN ('Pending', 'Processing'))
-                """, cancellationToken);
-            return TypedResults.Ok(new ReparseResult(queued));
         }
 
         private static async Task<Results<Ok<IndexerSettingsInfo>, NotFound, ValidationProblem, ProblemHttpResult>> SaveSettingsAsync(

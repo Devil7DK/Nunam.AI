@@ -24,7 +24,4 @@ namespace Nunam.API.Contracts
         int Images, int Scanned, int Faces, int People, int Named, DescribeQueue Queue);
 
     public record FaceSettingsRequest(bool Enabled);
-
-    /// <param name="Queued">Images queued for faces by this request.</param>
-    public record FaceBackfillResult(int Queued);
 }

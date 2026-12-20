@@ -7,6 +7,4 @@ namespace Nunam.API.Contracts
     /// <param name="Images">Images and videos with a preview.</param>
     /// <param name="Embedded">Those ready to be found by a picture or by words.</param>
     public record ImageSearchInfo(string? Error, int Images, int Embedded, DescribeQueue Queue);
-
-    public record ImageSearchBackfillResult(int Queued);
 }

@@ -17,9 +17,6 @@ namespace Nunam.API.Contracts
     /// <summary>Images with a preview, by rating and the check that gave it; both <c>null</c> for unrated ones.</summary>
     public record SafetyCount(ImageSafety? Safety, SafetySource? Source, int Files);
 
-    /// <param name="Queued">Images queued for rating by this request.</param>
-    public record SafetyBackfillResult(int Queued);
-
     public record SafetyCheckRequest(string Mode, string VisionKind, string? VisionBaseUrl, string? VisionModel);
 
     /// <summary>One indexed image rated with the vision model.</summary>

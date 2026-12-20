@@ -113,5 +113,6 @@ app.MapEnrollmentEndpoints();
 app.MapAgentIndexerEndpoints();
 app.MapAgentWorkerEndpoints();
 app.MapAIEndpoints();
+app.MapJobEndpoints();
 
 app.Run();

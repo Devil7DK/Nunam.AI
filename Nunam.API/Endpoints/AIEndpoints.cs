@@ -26,13 +26,10 @@ namespace Nunam.API.Endpoints
             ai.MapPost("/providers/{id:guid}/test", TestAsync);
             ai.MapPut("/safety-check", UpdateSafetyCheckAsync);
             ai.MapPost("/safety-check/test", TestSafetyCheckAsync);
-            ai.MapPost("/safety-check/backfill", BackfillAsync);
             ai.MapGet("/faces", GetFacesAsync);
             ai.MapPut("/faces", UpdateFacesAsync);
-            ai.MapPost("/faces/backfill", BackfillFacesAsync);
             ai.MapDelete("/faces", DeleteFacesAsync);
             ai.MapGet("/image-search", GetImageSearchAsync);
-            ai.MapPost("/image-search/backfill", BackfillImageSearchAsync);
             return app;
         }
 
@@ -78,35 +75,6 @@ namespace Nunam.API.Endpoints
                     classify.GetValueOrDefault(IndexJobStatus.Done), classify.GetValueOrDefault(IndexJobStatus.Failed)));
         }
 
-        /// <summary>
-        /// Queues a Classify job for every image with a preview and no rating that isn't already
-        /// queued for rating or describing. They wait behind new files, and go one at a time while
-        /// anything waits to be described.
-        /// </summary>
-        private static async Task<Results<Ok<SafetyBackfillResult>, ValidationProblem>> BackfillAsync(
-            NunamDbContext db, CancellationToken cancellationToken)
-        {
-            var settings = await db.SafetyCheckSettings.FirstOrDefaultAsync(cancellationToken);
-            if (settings is null or { Mode: SafetyCheckMode.Off })
-            {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["mode"] = ["Turn the safety check on first."] });
-            }
-
-            // One statement over every file; a large index needs longer than the default 30 s.
-            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
-            var queued = await db.Database.ExecuteSqlRawAsync("""
-                INSERT INTO index_jobs (id, machine_id, path, kind, status, stage, attempts, created, last_modified)
-                SELECT gen_random_uuid(), f.machine_id, f.path, 'Classify', 'Pending', 'None', 0, now(), now()
-                FROM files f
-                WHERE f.preview_image IS NOT NULL AND f.safety IS NULL
-                  AND NOT EXISTS (
-                      SELECT 1 FROM index_jobs j
-                      WHERE j.machine_id = f.machine_id AND j.path = f.path
-                        AND j.kind IN ('Classify', 'Describe') AND j.status IN ('Pending', 'Processing'))
-                """, cancellationToken);
-            return TypedResults.Ok(new SafetyBackfillResult(queued));
-        }
-
         private static async Task<ImageSearchInfo> GetImageSearchAsync(NunamDbContext db, ImageSearch images, CancellationToken cancellationToken)
         {
             await images.EnsureLoadedAsync(cancellationToken);
@@ -120,22 +88,6 @@ namespace Nunam.API.Endpoints
                 await visual.CountAsync(f => f.ImageEmbedding != null, cancellationToken),
                 new DescribeQueue(jobs.GetValueOrDefault(IndexJobStatus.Pending), jobs.GetValueOrDefault(IndexJobStatus.Processing),
                     jobs.GetValueOrDefault(IndexJobStatus.Done), jobs.GetValueOrDefault(IndexJobStatus.Failed)));
-        }
-
-        private static async Task<ImageSearchBackfillResult> BackfillImageSearchAsync(NunamDbContext db, CancellationToken cancellationToken)
-        {
-            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
-            var queued = await db.Database.ExecuteSqlRawAsync("""
-                INSERT INTO index_jobs (id, machine_id, path, kind, status, stage, attempts, created, last_modified)
-                SELECT gen_random_uuid(), f.machine_id, f.path, 'ImageEmbed', 'Pending', 'None', 0, now(), now()
-                FROM files f
-                WHERE f.preview_image IS NOT NULL AND f.image_embedding IS NULL AND f.file_type IN ('Image', 'Video')
-                  AND NOT EXISTS (
-                      SELECT 1 FROM index_jobs j
-                      WHERE j.machine_id = f.machine_id AND j.path = f.path
-                        AND j.kind = 'ImageEmbed' AND j.status IN ('Pending', 'Processing'))
-                """, cancellationToken);
-            return new ImageSearchBackfillResult(queued);
         }
 
         private static async Task<FaceSettingsInfo> GetFacesAsync(NunamDbContext db, FaceWorkerStatus worker, CancellationToken cancellationToken)
@@ -174,27 +126,6 @@ namespace Nunam.API.Endpoints
                 await db.IndexJobs.Where(j => j.Kind == IndexJobKind.Faces && j.Status == IndexJobStatus.Pending).ExecuteDeleteAsync(cancellationToken);
             }
             return await GetFacesAsync(db, worker, cancellationToken);
-        }
-
-        private static async Task<Results<Ok<FaceBackfillResult>, ValidationProblem>> BackfillFacesAsync(
-            NunamDbContext db, CancellationToken cancellationToken)
-        {
-            if (!await db.FaceSettings.AnyAsync(s => s.Enabled, cancellationToken))
-            {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["enabled"] = ["Turn faces on first."] });
-            }
-            db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
-            var queued = await db.Database.ExecuteSqlRawAsync("""
-                INSERT INTO index_jobs (id, machine_id, path, kind, status, stage, attempts, created, last_modified)
-                SELECT gen_random_uuid(), f.machine_id, f.path, 'Faces', 'Pending', 'None', 0, now(), now()
-                FROM files f
-                WHERE f.preview_image IS NOT NULL AND f.faces_scanned_at IS NULL AND f.file_type IN ('Image', 'Video')
-                  AND NOT EXISTS (
-                      SELECT 1 FROM index_jobs j
-                      WHERE j.machine_id = f.machine_id AND j.path = f.path
-                        AND j.kind = 'Faces' AND j.status IN ('Pending', 'Processing'))
-                """, cancellationToken);
-            return TypedResults.Ok(new FaceBackfillResult(queued));
         }
 
         /// <summary>Forgets every face and person, so faces can be turned off for good or found again from scratch.</summary>
