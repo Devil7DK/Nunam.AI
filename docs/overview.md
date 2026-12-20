@@ -1,6 +1,6 @@
 # How Nunam works
 
-Nunam finds files on every computer in your home by what is in them: the words in a document, the text in a scanned bill, or what a photo shows. It runs on your own hardware, and nothing is sent to an outside service.
+Nunam finds files on every computer in your home by what is in them: the words in a document, the text in a scanned bill, or what a photo shows. It runs on your own hardware, and nothing is sent to an outside service unless an admin adds a cloud model to describe images ([describing with other models](deployment.md#describing-with-other-models)).
 
 ## The parts
 
@@ -8,8 +8,8 @@ Nunam finds files on every computer in your home by what is in them: the words i
 |---|---|---|
 | **Indexer** | each computer with files (Windows, Linux) | Scans the folders you choose, watches them for changes, and reads each file locally: text from PDFs, Office files and plain text, OCR of images and scanned pages, tags of songs, details of videos and photos. Sends what it finds to the server. |
 | **Database** | the server | Postgres with pgvector. Holds the extracted text, file details, a scaled-down preview of each image, and the vectors used for search by meaning. |
-| **AI worker** | the server | Sends each preview to a vision model for a short description, then turns the text and description into a vector with an embedding model. Once turned on, also finds the faces in each preview and groups them into people. |
-| **Ollama** | a machine with a GPU | Runs the two models. Any Ollama server on your network works, or an OpenAI-compatible one such as LM Studio. |
+| **AI worker** | the server | Sends each preview to a vision model for a short description, then turns the text and description into a vector with an embedding model. Reads each image and video preview for search by picture, and, once turned on, finds the faces in it and groups them into people; both run on the server's own CPU. |
+| **Ollama** | a machine with a GPU | Runs the two models. Any Ollama server on your network works, or an OpenAI-compatible one such as LM Studio. Describing can also go to a cloud model, which sees only the previews its settings and the safety check allow. |
 | **API and web UI** | the server | Search, previews, accounts and sharing, and the *Machines* page to add machines and see each indexer's status, logs and settings. Indexers and the AI worker reach the database only through the API. |
 
 ## What leaves each computer
