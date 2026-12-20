@@ -22,5 +22,11 @@ namespace Nunam.Core.Entities
 
         public string Model { get; set; } = DefaultModel;
         public bool DisableReasoning { get; set; } = true;
+
+        /// <summary>Whether the Ask page's model may read the text of the files it finds, to answer from them. Off until an admin allows it.</summary>
+        public bool AskReadsFiles { get; set; }
+
+        /// <summary>Whether MCP clients may read the text of files. Off until an admin allows it; they can search either way.</summary>
+        public bool McpReadsFiles { get; set; }
     }
 }

@@ -12,6 +12,7 @@ namespace Nunam.Core.Data
         public DbSet<SafetyCheckSettings> SafetyCheckSettings => Set<SafetyCheckSettings>();
         public DbSet<IndexJob> IndexJobs => Set<IndexJob>();
         public DbSet<AssistantSettings> AssistantSettings => Set<AssistantSettings>();
+        public DbSet<AccessToken> AccessTokens => Set<AccessToken>();
         public DbSet<AssistantConversation> AssistantConversations => Set<AssistantConversation>();
         public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
         public DbSet<User> Users => Set<User>();
@@ -195,6 +196,13 @@ namespace Nunam.Core.Data
             });
 
             model.Entity<AssistantSettings>(e => e.Property(s => s.Kind).HasConversion<string>());
+
+            model.Entity<AccessToken>(e =>
+            {
+                e.HasIndex(t => t.TokenHash).IsUnique();
+                e.HasIndex(t => t.UserId);
+                e.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+            });
 
             model.Entity<AssistantConversation>(e =>
             {
