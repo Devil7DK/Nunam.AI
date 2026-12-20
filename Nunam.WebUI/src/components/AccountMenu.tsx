@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { KeyRound, LogOut, MonitorSmartphone, Users, UserRound } from 'lucide-react';
+import { KeyRound, KeySquare, LogOut, MonitorSmartphone, Users, UserRound } from 'lucide-react';
 import { useAuth } from '@/auth/context';
 import { ChangePasswordForm } from '@/auth/AuthScreens';
+import { AccessTokensDialog } from '@/components/AccessTokensDialog';
 import { SessionsDialog } from '@/components/SessionsDialog';
 import { UsersDialog } from '@/components/UsersDialog';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
-type Open = 'password' | 'sessions' | 'users' | null;
+type Open = 'password' | 'sessions' | 'tokens' | 'users' | null;
 
 export function AccountMenu() {
   const { user, setUser, signOut } = useAuth();
@@ -41,6 +42,7 @@ export function AccountMenu() {
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setOpen('password')}><KeyRound />Change password</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setOpen('sessions')}><MonitorSmartphone />Signed-in devices</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setOpen('tokens')}><KeySquare />Access tokens</DropdownMenuItem>
           {user.role === 'admin' && (
             <DropdownMenuItem onSelect={() => setOpen('users')}><Users />People</DropdownMenuItem>
           )}
@@ -65,6 +67,7 @@ export function AccountMenu() {
       </Dialog>
 
       <SessionsDialog open={open === 'sessions'} onOpenChange={close} />
+      <AccessTokensDialog open={open === 'tokens'} onOpenChange={close} />
       {user.role === 'admin' && <UsersDialog open={open === 'users'} onOpenChange={close} />}
     </>
   );

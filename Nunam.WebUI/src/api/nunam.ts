@@ -683,6 +683,7 @@ export interface AssistantFile {
 
 export type AssistantEvent =
   | { type: 'search'; query: string; total: number }
+  | { type: 'read'; query: string }
   | { type: 'answer'; message: string; files: AssistantFile[] }
   | { type: 'saved'; conversationId: string }
   | { type: 'error'; message: string };
@@ -764,6 +765,10 @@ export interface AssistantSettings {
   hasApiKey: boolean;
   disableReasoning: boolean;
   secretsConfigured: boolean;
+  /** The Ask page's model may read the text of the files it finds. */
+  askReadsFiles: boolean;
+  /** MCP clients may read file text. */
+  mcpReadsFiles: boolean;
 }
 
 export const getAssistantSettings = (signal?: AbortSignal) => getJson<AssistantSettings>('/api/ai/assistant', signal);
@@ -774,6 +779,22 @@ export const saveAssistantSettings = (settings: {
   model: string;
   apiKey: string | null;
   disableReasoning: boolean;
+  askReadsFiles: boolean;
+  mcpReadsFiles: boolean;
 }) => send<AssistantSettings>('PUT', '/api/ai/assistant', settings);
+
+export interface AccessToken {
+  id: string;
+  name: string;
+  /** The token's first characters, to tell tokens apart. */
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export const listAccessTokens = (signal?: AbortSignal) => getJson<AccessToken[]>('/api/account/tokens', signal);
+/** The token itself comes back only here, once. */
+export const createAccessToken = (name: string) => send<{ info: AccessToken; token: string }>('POST', '/api/account/tokens', { name });
+export const deleteAccessToken = (id: string) => send('DELETE', `/api/account/tokens/${id}`);
 export const testAssistant = () =>
   send<{ seconds: number; searches: string[]; message: string | null; files: number; error: string | null }>('POST', '/api/ai/assistant/test');

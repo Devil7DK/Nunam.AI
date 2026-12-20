@@ -14,7 +14,17 @@ import { Label } from '@/components/ui/label';
 const inputClass =
   'w-full rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 h-9';
 
-type Form = { enabled: boolean; kind: AIProviderKind; baseUrl: string; model: string; apiKey: string; removeKey: boolean; disableReasoning: boolean };
+type Form = {
+  enabled: boolean;
+  kind: AIProviderKind;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+  removeKey: boolean;
+  disableReasoning: boolean;
+  askReadsFiles: boolean;
+  mcpReadsFiles: boolean;
+};
 
 /** The chat model behind the Ask page. */
 export function AssistantSection() {
@@ -28,7 +38,10 @@ export function AssistantSection() {
 
   const adopt = (s: AssistantSettings) => {
     setSettings(s);
-    setForm({ enabled: s.enabled, kind: s.kind, baseUrl: s.baseUrl ?? '', model: s.model, apiKey: '', removeKey: false, disableReasoning: s.disableReasoning });
+    setForm({
+      enabled: s.enabled, kind: s.kind, baseUrl: s.baseUrl ?? '', model: s.model, apiKey: '', removeKey: false,
+      disableReasoning: s.disableReasoning, askReadsFiles: s.askReadsFiles, mcpReadsFiles: s.mcpReadsFiles,
+    });
   };
 
   useEffect(() => {
@@ -52,6 +65,8 @@ export function AssistantSection() {
         model: form.model.trim(),
         apiKey: form.removeKey ? '' : form.apiKey.trim() || null,
         disableReasoning: form.disableReasoning,
+        askReadsFiles: form.askReadsFiles,
+        mcpReadsFiles: form.mcpReadsFiles,
       }));
       setMessage('Saved.');
     } catch (err) {
@@ -132,6 +147,33 @@ export function AssistantSection() {
           <input type="checkbox" className="size-4" checked={form.disableReasoning} onChange={(e) => set({ disableReasoning: e.target.checked })} />
           Turn reasoning off (faster answers)
         </label>
+
+        <fieldset className="grid gap-2 border-t pt-4">
+          <legend className="sr-only">Reading files</legend>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" checked={form.askReadsFiles} onChange={(e) => set({ askReadsFiles: e.target.checked })} />
+            <span>
+              Let the Ask page’s model read the text of files it finds
+              <span className="block text-xs text-muted-foreground">
+                So it can answer questions such as “how much was the March bill?”. Whole documents, OCR text included, go to the model above.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 size-4" checked={form.mcpReadsFiles} onChange={(e) => set({ mcpReadsFiles: e.target.checked })} />
+            <span>
+              Let MCP clients read the text of files
+              <span className="block text-xs text-muted-foreground">
+                Clients such as Claude Code or Open WebUI, signed in with a person’s access token, get a read_file_text tool. Their
+                model, which may be a cloud one, then receives whole documents. They can search either way.
+              </span>
+            </span>
+          </label>
+          <p className="text-xs text-muted-foreground">
+            MCP server: <code className="font-mono">{window.location.origin}/api/mcp</code>. Each person makes an access token from
+            their account menu.
+          </p>
+        </fieldset>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>

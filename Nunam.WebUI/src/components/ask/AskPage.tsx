@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUp, Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowUp, FileText, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import {
   askAssistant,
   deleteAllConversations,
@@ -23,7 +23,8 @@ import { formatRelative } from '@/lib/format';
 interface Message {
   role: 'user' | 'assistant';
   text: string;
-  searches: { query: string; total: number | null }[];
+  /** Searches run and files read, in order; a read has no total. */
+  searches: { query: string; total: number | null; read?: boolean }[];
   files: AssistantFile[];
   error?: boolean;
 }
@@ -107,6 +108,7 @@ export function AskPage({ onSearch, isAdmin }: { onSearch: (query: string) => vo
         controller.signal,
       )) {
         if (e.type === 'search') update((m) => ({ ...m, searches: [...m.searches, { query: e.query, total: e.total }] }));
+        else if (e.type === 'read') update((m) => ({ ...m, searches: [...m.searches, { query: e.query, total: null, read: true }] }));
         else if (e.type === 'answer') update((m) => ({ ...m, text: e.message, files: e.files }));
         else if (e.type === 'error') update((m) => ({ ...m, text: e.message, error: true }));
         else if (e.type === 'saved') {
@@ -223,11 +225,15 @@ export function AskPage({ onSearch, isAdmin }: { onSearch: (query: string) => vo
                   <ul className="space-y-0.5 text-xs text-muted-foreground">
                     {m.searches.map((s, j) => (
                       <li key={j} className="flex items-center gap-1.5">
+                        {s.read ? (
+                          <><FileText className="size-3 shrink-0" /><span className="truncate">Read {s.query}</span></>
+                        ) : (<>
                         <Search className="size-3 shrink-0" />
                         <button type="button" className="truncate text-left hover:underline" title="Open this search" onClick={() => onSearch(s.query)}>
                           {s.query}
                         </button>
                         {s.total !== null && <span className="shrink-0">· {s.total.toLocaleString()} found</span>}
+                        </>)}
                       </li>
                     ))}
                   </ul>
