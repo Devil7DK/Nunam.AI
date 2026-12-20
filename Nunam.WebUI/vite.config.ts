@@ -14,6 +14,7 @@ export default defineConfig({
         port: 54211,
         proxy: {
             '/api': process.env.NUNAM_API_URL ?? 'http://localhost:5033',
+            '/.well-known/oauth-': process.env.NUNAM_API_URL ?? 'http://localhost:5033',
         },
     },
 });

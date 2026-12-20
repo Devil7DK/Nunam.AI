@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/context';
 import { AIPage } from '@/components/ai/AIPage';
 import { AccountMenu } from '@/components/AccountMenu';
 import { AskPage } from '@/components/ask/AskPage';
+import { ConsentPage } from '@/components/oauth/ConsentPage';
 import { FilterPanel } from '@/components/FilterPanel';
 import { IndexStatusDialog } from '@/components/IndexStatusDialog';
 import { JobsPage } from '@/components/jobs/JobsPage';
@@ -106,6 +107,8 @@ export default function App() {
       <AccountMenu />
     </>
   );
+
+  if (route.page === 'consent') return <ConsentPage />;
 
   if (route.page === 'machines' || route.page === 'ai' || route.page === 'people' || route.page === 'jobs' || route.page === 'ask') {
     return (

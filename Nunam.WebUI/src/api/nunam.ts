@@ -798,3 +798,43 @@ export const createAccessToken = (name: string) => send<{ info: AccessToken; tok
 export const deleteAccessToken = (id: string) => send('DELETE', `/api/account/tokens/${id}`);
 export const testAssistant = () =>
   send<{ seconds: number; searches: string[]; message: string | null; files: number; error: string | null }>('POST', '/api/ai/assistant/test');
+
+export interface AuthorizeInfo {
+  clientName: string;
+  redirectUri: string;
+  /** Where the app sends the user back: the one part of the request it can't fake. */
+  redirectHost: string;
+  canReadFiles: boolean;
+}
+
+/** The OAuth authorization request, from the consent page's query string. */
+export function authorizeRequest(search: string) {
+  const q = new URLSearchParams(search);
+  const get = (key: string) => q.get(key) ?? undefined;
+  return {
+    responseType: get('response_type'),
+    clientId: get('client_id'),
+    redirectUri: get('redirect_uri'),
+    codeChallenge: get('code_challenge'),
+    codeChallengeMethod: get('code_challenge_method'),
+    state: get('state'),
+    scope: get('scope'),
+    resource: get('resource'),
+  };
+}
+
+export const describeAuthorization = (search: string, signal?: AbortSignal) =>
+  getJson<AuthorizeInfo>(`/api/oauth/authorize${search}`, signal);
+export const decideAuthorization = (search: string, approve: boolean) =>
+  send<{ redirectTo: string }>('POST', '/api/oauth/authorize', { request: authorizeRequest(search), approve });
+
+export interface ConnectedApp {
+  id: string;
+  name: string;
+  redirectHost: string;
+  connectedAt: string;
+  lastUsedAt: string | null;
+}
+
+export const listConnectedApps = (signal?: AbortSignal) => getJson<ConnectedApp[]>('/api/account/apps', signal);
+export const disconnectApp = (id: string) => send('DELETE', `/api/account/apps/${id}`);
