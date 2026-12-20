@@ -103,6 +103,7 @@ app.UseExceptionHandler(new ExceptionHandlerOptions
     StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
 });
 app.UseApiSecurityHeaders();
+app.UseTokenOnlyCors();
 app.UseCsrfHeaderCheck();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -128,6 +129,7 @@ app.MapAIEndpoints();
 app.MapJobEndpoints();
 app.MapAssistantEndpoints();
 app.MapAccessTokenEndpoints();
+app.MapOAuthEndpoints();
 app.MapMcp("/api/mcp").RequireAuthorization(Policies.Mcp);
 
 app.Run();

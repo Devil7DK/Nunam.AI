@@ -24,5 +24,11 @@ namespace Nunam.API.Auth
         /// own address and dodge the sign-in rate limit.
         /// </summary>
         public bool TrustForwardedHeaders { get; set; }
+
+        /// <summary>
+        /// The address people open Nunam at, such as <c>https://nunam.example.com</c>, for OAuth's issuer and
+        /// discovery documents. Empty takes it from each request, which is right behind the Compose stack's proxy.
+        /// </summary>
+        public string? PublicUrl { get; set; }
     }
 }
