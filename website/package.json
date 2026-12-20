@@ -15,6 +15,7 @@
     "pages:deploy": "wrangler pages deploy"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "marked": "^18.2.1",
     "motion": "^13.0.0",
     "react": "^19.2.8",
