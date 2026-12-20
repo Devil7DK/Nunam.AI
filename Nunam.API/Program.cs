@@ -35,7 +35,17 @@ builder.Services.AddSingleton<FileRelay>();
 builder.Services.AddSingleton<FaceWorkerStatus>();
 builder.Services.AddSingleton<ImageSearch>();
 builder.Services.AddScoped<FaceGrouping>();
+builder.Services.AddScoped<FileTools>();
 builder.Services.AddScoped<Assistant>();
+builder.Services.AddMcpServer(o =>
+    {
+        o.ServerInfo = new ModelContextProtocol.Protocol.Implementation { Name = "Nunam", Version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0" };
+        o.ServerInstructions = McpTools.Instructions;
+    })
+    // Stateless: each request stands alone, so any API instance can answer and nothing is kept between calls.
+    .WithHttpTransport(o => o.Stateless = true)
+    .WithTools<McpTools>()
+    .WithRequestFilters(f => f.AddListToolsFilter(McpTools.HideReadingWhenOff));
 builder.Services.AddHttpClient<DocumentConverter>(c => c.Timeout = TimeSpan.FromSeconds(90));
 builder.Services.AddMemoryCache(o => o.SizeLimit = 64 * 1024 * 1024);
 
@@ -50,7 +60,8 @@ builder.Services.AddHostedService<MaintenanceWorker>();
 builder.Services
     .AddAuthentication(SessionAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(SessionAuthenticationHandler.SchemeName, null)
-    .AddScheme<AuthenticationSchemeOptions, AgentAuthenticationHandler>(AgentAuthenticationHandler.SchemeName, null);
+    .AddScheme<AuthenticationSchemeOptions, AgentAuthenticationHandler>(AgentAuthenticationHandler.SchemeName, null)
+    .AddScheme<AuthenticationSchemeOptions, AccessTokenAuthenticationHandler>(AccessTokenAuthenticationHandler.SchemeName, null);
 builder.Services.AddAuthorization(Policies.Add);
 
 builder.Services.AddRateLimiter(o =>
@@ -116,5 +127,7 @@ app.MapAgentWorkerEndpoints();
 app.MapAIEndpoints();
 app.MapJobEndpoints();
 app.MapAssistantEndpoints();
+app.MapAccessTokenEndpoints();
+app.MapMcp("/api/mcp").RequireAuthorization(Policies.Mcp);
 
 app.Run();

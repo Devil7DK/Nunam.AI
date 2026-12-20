@@ -17,7 +17,7 @@ namespace Nunam.API.Services
     /// return, and only files they returned are shown, so it can't point at a file the user can't see.
     /// </summary>
     public sealed class Assistant(
-        NunamDbContext db, SearchService search, SecretProtector secrets, IOptions<AIOptions> ai, ILogger<Assistant> logger)
+        NunamDbContext db, FileTools tools, SecretProtector secrets, IOptions<AIOptions> ai, ILogger<Assistant> logger)
     {
         public const int MaxQuestionChars = 2000;
         public const int MaxHistoryTurns = 12;
@@ -25,6 +25,7 @@ namespace Nunam.API.Services
         private const int ResultsPerSearch = 8;
         private const int MaxShown = 10;
         private const int TextChars = 240;
+        private const int PageChars = 6000;
         private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
 
         private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -42,6 +43,20 @@ namespace Nunam.API.Services
                 }
                 """).RootElement);
 
+        private static readonly AIFunctionDeclaration ReadTool = AIFunctionFactory.CreateDeclaration(
+            "read_file_text",
+            "Reads the text of a file from search results (OCR of scans included), a page of about 6000 characters at a time.",
+            JsonDocument.Parse("""
+                {
+                  "type": "object",
+                  "properties": {
+                    "ref": { "type": "string", "description": "The file's ref from search results, such as F3." },
+                    "page": { "type": "integer", "description": "Page to read, from 1." }
+                  },
+                  "required": ["ref"]
+                }
+                """).RootElement);
+
         private static readonly AIFunctionDeclaration ShowTool = AIFunctionFactory.CreateDeclaration(
             "show_files",
             "Ends the turn: shows the user a short message and the files that match, best first.",
@@ -49,7 +64,7 @@ namespace Nunam.API.Services
                 {
                   "type": "object",
                   "properties": {
-                    "message": { "type": "string", "description": "A short reply to the user." },
+                    "message": { "type": "string", "description": "A short reply to the user. When they asked a question, the answer itself, such as an amount or a date." },
                     "files": {
                       "type": "array",
                       "items": {
@@ -89,7 +104,7 @@ namespace Nunam.API.Services
             }
             using var client = VisionClients.Create(settings.Kind, BaseUrlOf(settings), apiKey, settings.Model, Timeout);
 
-            var messages = new List<ChatMessage> { new(ChatRole.System, Prompt()) };
+            var messages = new List<ChatMessage> { new(ChatRole.System, Prompt(settings.AskReadsFiles)) };
             foreach (var turn in history.TakeLast(MaxHistoryTurns))
             {
                 messages.Add(new ChatMessage(turn.Role == AssistantRole.User ? ChatRole.User : ChatRole.Assistant, Shorten(turn.Text, MaxQuestionChars)));
@@ -100,10 +115,13 @@ namespace Nunam.API.Services
             List<SearchResult> last = [];
             for (var step = 0; step < MaxSteps; step++)
             {
+                var lastStep = step == MaxSteps - 1;
+                // Not every server honours a required tool, so the last step also offers nothing else and says why.
+                if (lastStep) messages.Add(new ChatMessage(ChatRole.System, "No more searching: call show_files now with the best files found so far."));
                 var options = new ChatOptions
                 {
-                    Tools = [SearchTool, ShowTool],
-                    ToolMode = step == MaxSteps - 1 ? ChatToolMode.RequireSpecific(ShowTool.Name) : ChatToolMode.Auto,
+                    Tools = lastStep ? [ShowTool] : settings.AskReadsFiles ? [SearchTool, ReadTool, ShowTool] : [SearchTool, ShowTool],
+                    ToolMode = lastStep ? ChatToolMode.RequireSpecific(ShowTool.Name) : ChatToolMode.Auto,
                     Temperature = 0.2f,
                     MaxOutputTokens = 1024,
                     Reasoning = settings.DisableReasoning ? new ReasoningOptions { Effort = ReasoningEffort.None } : null,
@@ -129,6 +147,13 @@ namespace Nunam.API.Services
                 messages.AddMessages(response);
 
                 var calls = response.Messages.SelectMany(m => m.Contents).OfType<FunctionCallContent>().ToList();
+                if (calls.Count == 0 && string.IsNullOrWhiteSpace(response.Text) && step < MaxSteps - 1)
+                {
+                    // Small local models sometimes stop with nothing after reading a file; asking again gets the answer.
+                    logger.LogDebug("{Model} sent an empty reply; asking for show_files", settings.Model);
+                    messages.Add(new ChatMessage(ChatRole.System, "Your reply was empty. Call show_files now, with the answer in its message."));
+                    continue;
+                }
                 if (calls.Count == 0)
                 {
                     // A model that answers in plain text has still searched; show what the last search found.
@@ -144,6 +169,22 @@ namespace Nunam.API.Services
                         yield return Answer(Text(call, "message"), ShownFiles(call, seen));
                         yield break;
                     }
+                    if (call.Name == ReadTool.Name && settings.AskReadsFiles)
+                    {
+                        var key = Text(call, "ref")?.Trim() ?? "";
+                        if (!seen.TryGetValue(key, out var target))
+                        {
+                            results.Add(new FunctionResultContent(call.CallId, $"No file has the ref {key}; use a ref from search results."));
+                            continue;
+                        }
+                        var number = int.TryParse(Text(call, "page"), out var n) ? n : 1;
+                        var page = await tools.ReadTextAsync(target.Id, number, PageChars, machineIds, cancellationToken);
+                        yield return new AssistantEvent("read", Query: target.FileName);
+                        results.Add(new FunctionResultContent(call.CallId, page is null
+                            ? "That file can't be read."
+                            : JsonSerializer.Serialize(new { @ref = key, name = page.Name, page = page.Page, pages = page.Pages, text = page.Text }, Json)));
+                        continue;
+                    }
                     if (call.Name != SearchTool.Name)
                     {
                         results.Add(new FunctionResultContent(call.CallId, $"There is no tool named {call.Name}."));
@@ -151,7 +192,7 @@ namespace Nunam.API.Services
                     }
 
                     var query = Shorten(Text(call, "query") ?? "", SearchRequestParser.MaxQueryChars);
-                    var (found, total, error) = await SearchAsync(query, machineIds, safeSearch, cancellationToken);
+                    var (found, total, error) = await tools.SearchAsync(query, ResultsPerSearch, machineIds, safeSearch, cancellationToken);
                     yield return new AssistantEvent("search", Query: query, Total: total);
                     if (error is not null)
                     {
@@ -184,35 +225,6 @@ namespace Nunam.API.Services
             }
 
             yield return Answer("Here is what the last search found.", [.. last.Take(5).Select(f => new AssistantFile(f, null))]);
-        }
-
-        private async Task<(List<SearchResult> Found, int Total, string? Error)> SearchAsync(
-            string query, Guid[]? machineIds, bool safeSearch, CancellationToken cancellationToken)
-        {
-            var request = new SearchRequest(query, null, null, null, null, null, null, null, ResultsPerSearch, null, SafeSearch: safeSearch);
-            var parsed = SearchRequestParser.Parse(request, out var errors);
-            if (errors.Count > 0) return ([], 0, string.Join(" ", errors.SelectMany(e => e.Value)));
-            try
-            {
-                var response = await RunAsync(parsed);
-                return ([.. response.Results], response.Total, null);
-            }
-            catch (SemanticSearchUnavailableException)
-            {
-                var keyword = SearchRequestParser.Parse(request with { Mode = nameof(SearchMode.Keyword) }, out _);
-                var response = await RunAsync(keyword);
-                return ([.. response.Results], response.Total, null);
-            }
-            catch (SearchSyntaxException ex)
-            {
-                return ([], 0, "The query has a mistake: " + ex.Message);
-            }
-            catch (Npgsql.PostgresException ex) when (ex.SqlState is Npgsql.PostgresErrorCodes.InvalidRegularExpression or Npgsql.PostgresErrorCodes.QueryCanceled)
-            {
-                return ([], 0, "That search couldn't run: " + ex.MessageText + ". Try plainer words.");
-            }
-
-            Task<SearchResponse> RunAsync(ParsedSearch p) => search.SearchAsync(p, machineIds, cancellationToken);
         }
 
         /// <summary>The files the model picked, by the refs its searches handed out; anything else it names is dropped.</summary>
@@ -275,7 +287,7 @@ namespace Nunam.API.Services
 
         private static string Shorten(string text, int max) => text.Length <= max ? text : text[..max] + "…";
 
-        private static string Prompt() => $"""
+        private static string Prompt(bool canRead) => $"""
             You are Nunam's file finder. The user's files from the computers in their home are indexed: documents with
             their text (scanned pages read by OCR), photos and videos with a short AI description, and music. Your job is
             to find the files the user means. Today is {DateTime.Now:yyyy-MM-dd}.
@@ -285,11 +297,16 @@ namespace Nunam.API.Services
               due", then "invoice", "receipt". "Land documents" → "sale deed", "patta", "property survey number".
             - Try two to four different searches when the first finds little or the wrong things: synonyms, document
               titles, and other languages the files may be written in.
+            - Don't add a year, month or place the user didn't give. "My March bill" means the latest March one found.
+            - Stop searching once you have what was asked for.
             - Filters can be added to a query: type:document, type:image, type:video or type:audio; modified:2024,
               modified:2024-03 or modified:2023..2024; path:Bills for text in the folder path; ext:pdf; size:>10mb;
               person:Name for photos of someone named on the People page. A minus excludes: -path:WhatsApp.
             - Results list each file's ref (F1, F2, …), name, folder, machine, date and some of its text or description.
               Judge from those which files match.
+            {(canRead
+                ? "- When the user asks something a file's text would answer (an amount, a date, a number), call read_file_text\n  on the likeliest files and answer from what they say, naming the file. Say so when the text doesn't answer it."
+                : "- You can't read whole files, only what search results show. If the user asks what a file says, show the file\n  and say the answer is in it.")}
             - Finish by calling show_files with the files that match, best first, at most ten, each with a few words on
               why, and a short message. If nothing fits, call show_files with no files and say what you tried.
             - Never mention a file that wasn't in the results, and don't invent what a file says. Keep the message to one

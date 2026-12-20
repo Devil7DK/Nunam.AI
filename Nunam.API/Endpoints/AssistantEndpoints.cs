@@ -219,7 +219,7 @@ namespace Nunam.API.Endpoints
         {
             var s = await assistant.SettingsAsync(cancellationToken);
             return new AssistantSettingsInfo(s.Enabled, s.Kind, s.BaseUrl, ai.Value.BaseUrl, s.Model, s.ApiKeyProtected is not null,
-                s.DisableReasoning, secrets.IsConfigured);
+                s.DisableReasoning, secrets.IsConfigured, s.AskReadsFiles, s.McpReadsFiles);
         }
 
         private static async Task<Results<Ok<AssistantSettingsInfo>, ValidationProblem>> SaveSettingsAsync(
@@ -252,11 +252,13 @@ namespace Nunam.API.Endpoints
             settings.BaseUrl = string.IsNullOrEmpty(url) ? null : url;
             settings.Model = model;
             settings.DisableReasoning = request.DisableReasoning;
+            settings.AskReadsFiles = request.AskReadsFiles;
+            settings.McpReadsFiles = request.McpReadsFiles;
             if (request.ApiKey is not null) settings.ApiKeyProtected = request.ApiKey.Length == 0 ? null : secrets.Protect(request.ApiKey.Trim());
             await db.SaveChangesAsync(cancellationToken);
 
-            logger.LogInformation("{User} set the assistant to {Model} at {Url} ({State})",
-                user.Identity!.Name, model, assistant.BaseUrlOf(settings), request.Enabled ? "on" : "off");
+            logger.LogInformation("{User} set the assistant to {Model} at {Url} ({State}); reading files: Ask {Ask}, MCP {Mcp}",
+                user.Identity!.Name, model, assistant.BaseUrlOf(settings), request.Enabled ? "on" : "off", request.AskReadsFiles, request.McpReadsFiles);
             return TypedResults.Ok(await GetSettingsAsync(assistant, secrets, ai, cancellationToken));
         }
 

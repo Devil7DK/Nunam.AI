@@ -15,6 +15,9 @@ namespace Nunam.API.Auth
 
         public const string AIWorker = "AIWorker";
 
+        /// <summary>An MCP client, signed in as its user with a personal access token.</summary>
+        public const string Mcp = "Mcp";
+
         /// <summary>Rate-limiter policy for endpoints that take a password or setup code.</summary>
         public const string PasswordAttempts = "PasswordAttempts";
 
@@ -37,6 +40,9 @@ namespace Nunam.API.Auth
             options.AddPolicy(Indexer, p => p
                 .AddAuthenticationSchemes(AgentAuthenticationHandler.SchemeName)
                 .RequireRole(AgentAuthenticationHandler.IndexerRole));
+            options.AddPolicy(Mcp, p => p
+                .AddAuthenticationSchemes(AccessTokenAuthenticationHandler.SchemeName)
+                .RequireAuthenticatedUser());
             options.AddPolicy(AIWorker, p => p
                 .AddAuthenticationSchemes(AgentAuthenticationHandler.SchemeName)
                 .RequireRole(AgentAuthenticationHandler.WorkerRole));
