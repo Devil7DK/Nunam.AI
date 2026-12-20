@@ -19,13 +19,13 @@ const STEPS: Step[] = [
     where: 'On the server',
     name: 'Postgres + pgvector',
     detail:
-      'Holds the index: text, previews and vectors. The API is the only way in: the web UI searches through it, indexers send files to it, and the AI worker fills in descriptions and vectors. Runs in Docker.',
+      'Holds the index: text, previews and vectors. The API is the only way in: the web UI searches through it, indexers send files to it, and the AI worker fills in descriptions, vectors and faces. Runs in Docker.',
   },
   {
     where: 'On your GPU',
     name: 'Ollama',
     detail:
-      'Runs a vision model that describes images and an embedding model that turns text into vectors. Any Ollama or OpenAI-compatible server on your network.',
+      'Runs a vision model that describes images and an embedding model that turns text into vectors. Any Ollama or OpenAI-compatible server on your network; describing can also go to a cloud model you add.',
   },
 ];
 
@@ -36,7 +36,7 @@ const NOTES = [
   },
   {
     title: 'Small server',
-    text: '2 CPU cores and 4 GB of memory are enough. The AI work happens on the GPU machine.',
+    text: '2 CPU cores and 4 GB of memory are enough. Faces and image search are read on the server’s CPU, so more cores get through a large library sooner.',
   },
 ];
 

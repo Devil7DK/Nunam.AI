@@ -86,9 +86,9 @@ export const Hero: FC = () => (
       </h1>
       <p className='lead'>
         Nunam indexes every computer on your network into one search box. It
-        reads documents, OCRs scans, and has a local AI model describe your
-        photos, so you can search for a bill, a receipt or a beach photo the way
-        you&rsquo;d describe it.
+        reads documents, OCRs scans, and has an AI model describe your photos,
+        so you can search for a bill, a receipt or a beach photo the way
+        you&rsquo;d describe it, or with a picture of it.
       </p>
       <div className='actions'>
         <a className='button button-primary' href='#download'>

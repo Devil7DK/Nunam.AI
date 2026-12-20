@@ -39,9 +39,9 @@ export const Download: FC = () => (
         <h2 className='title'>Get Nunam</h2>
         <p className='subtitle'>
           Start with the server, then add each computer whose files you want to
-          find: the web UI shows a command that installs the indexer and connects
-          it. The installers are self-contained and need no .NET runtime. macOS
-          is coming.
+          find: the web UI shows a command that installs the indexer and
+          connects it. The installers are self-contained and need no .NET
+          runtime. macOS is coming.
         </p>
       </header>
 
@@ -51,7 +51,8 @@ export const Download: FC = () => (
           <h3 className='title'>Docker Compose</h3>
           <p className='text'>
             Postgres, the API, the web UI and the AI worker, on any Linux box or
-            VM with Docker. Point it at an Ollama server with a GPU.
+            VM with Docker. Point it at an Ollama server with a GPU, a cloud
+            model, or both.
           </p>
           <Link className='button button-primary' to='/docs/deployment'>
             Deployment guide

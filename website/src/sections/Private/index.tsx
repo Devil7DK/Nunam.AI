@@ -6,11 +6,11 @@ import { Link } from 'react-router';
 const POINTS = [
   {
     title: 'Your files stay where they are',
-    text: 'The indexer never copies a file. The server gets its path, details, extracted text and one preview image of at most 1568 pixels.',
+    text: 'The indexer never copies a file. The server gets its path, details, extracted text and one preview image of at most 1568 pixels. Playing or downloading a file reads just the part asked for, and the server keeps none of it.',
   },
   {
     title: 'AI on your own hardware',
-    text: 'Descriptions and vectors come from models running on your own GPU through Ollama. No file, preview or query is sent to a cloud service.',
+    text: 'Descriptions and vectors come from models on your own GPU through Ollama; faces and image search run on the server itself. A cloud model can describe images too, but only if you add one, and a safety check keeps private photos away from it.',
   },
   {
     title: 'One token per machine',
@@ -27,10 +27,11 @@ export const Private: FC = () => (
     <div className='inner'>
       <header className='head'>
         <p className='eyebrow'>Privacy</p>
-        <h2 className='title'>Nothing leaves your network</h2>
+        <h2 className='title'>Your files stay at home</h2>
         <p className='subtitle'>
           Your documents and photos are the most personal data you have. Nunam
-          keeps all of it, and every model that reads it, at home.
+          keeps them, and the models that read them, on your own hardware.
+          Nothing goes to a cloud service unless you choose one.
         </p>
       </header>
 
