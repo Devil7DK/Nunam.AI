@@ -13,6 +13,8 @@ namespace Nunam.Core.Data
         public DbSet<IndexJob> IndexJobs => Set<IndexJob>();
         public DbSet<AssistantSettings> AssistantSettings => Set<AssistantSettings>();
         public DbSet<AccessToken> AccessTokens => Set<AccessToken>();
+        public DbSet<OAuthClient> OAuthClients => Set<OAuthClient>();
+        public DbSet<OAuthGrant> OAuthGrants => Set<OAuthGrant>();
         public DbSet<AssistantConversation> AssistantConversations => Set<AssistantConversation>();
         public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
         public DbSet<User> Users => Set<User>();
@@ -196,6 +198,17 @@ namespace Nunam.Core.Data
             });
 
             model.Entity<AssistantSettings>(e => e.Property(s => s.Kind).HasConversion<string>());
+
+            model.Entity<OAuthClient>(e => e.HasIndex(c => c.ClientId).IsUnique());
+
+            model.Entity<OAuthGrant>(e =>
+            {
+                e.HasIndex(g => g.AccessTokenHash).IsUnique();
+                e.HasIndex(g => g.RefreshTokenHash).IsUnique();
+                e.HasIndex(g => g.UserId);
+                e.HasOne(g => g.User).WithMany().HasForeignKey(g => g.UserId).OnDelete(DeleteBehavior.Cascade);
+                e.HasOne(g => g.Client).WithMany(c => c.Grants).HasForeignKey(g => g.ClientId).OnDelete(DeleteBehavior.Cascade);
+            });
 
             model.Entity<AccessToken>(e =>
             {

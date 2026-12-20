@@ -1040,6 +1040,116 @@ namespace Nunam.Core.Data.Migrations
                     b.ToTable("machine_enrollments", (string)null);
                 });
 
+            modelBuilder.Entity("Nunam.Core.Entities.OAuthClient", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_modified");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.PrimitiveCollection<string[]>("RedirectUris")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("redirect_uris");
+
+                    b.HasKey("Id")
+                        .HasName("pk_o_auth_clients");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_o_auth_clients_client_id");
+
+                    b.ToTable("o_auth_clients", (string)null);
+                });
+
+            modelBuilder.Entity("Nunam.Core.Entities.OAuthGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AccessExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_expires_at");
+
+                    b.Property<byte[]>("AccessTokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("access_token_hash");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("Created")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created");
+
+                    b.Property<DateTimeOffset>("LastModified")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_modified");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<DateTimeOffset>("RefreshExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("refresh_expires_at");
+
+                    b.Property<byte[]>("RefreshTokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("refresh_token_hash");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("scope");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_o_auth_grants");
+
+                    b.HasIndex("AccessTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_o_auth_grants_access_token_hash");
+
+                    b.HasIndex("ClientId")
+                        .HasDatabaseName("ix_o_auth_grants_client_id");
+
+                    b.HasIndex("RefreshTokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_o_auth_grants_refresh_token_hash");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_o_auth_grants_user_id");
+
+                    b.ToTable("o_auth_grants", (string)null);
+                });
+
             modelBuilder.Entity("Nunam.Core.Entities.Person", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1402,6 +1512,27 @@ namespace Nunam.Core.Data.Migrations
                     b.Navigation("Machine");
                 });
 
+            modelBuilder.Entity("Nunam.Core.Entities.OAuthGrant", b =>
+                {
+                    b.HasOne("Nunam.Core.Entities.OAuthClient", "Client")
+                        .WithMany("Grants")
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_o_auth_grants_o_auth_clients_client_id");
+
+                    b.HasOne("Nunam.Core.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_o_auth_grants_users_user_id");
+
+                    b.Navigation("Client");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Nunam.Core.Entities.UserSession", b =>
                 {
                     b.HasOne("Nunam.Core.Entities.User", "User")
@@ -1431,6 +1562,11 @@ namespace Nunam.Core.Data.Migrations
                     b.Navigation("Files");
 
                     b.Navigation("Jobs");
+                });
+
+            modelBuilder.Entity("Nunam.Core.Entities.OAuthClient", b =>
+                {
+                    b.Navigation("Grants");
                 });
 
             modelBuilder.Entity("Nunam.Core.Entities.Person", b =>
