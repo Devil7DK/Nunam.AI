@@ -9,6 +9,7 @@ import {
   type DescribeProvider,
   type DescribeTestResult,
 } from '@/api/nunam';
+import { AssistantSection } from '@/components/ai/AssistantSection';
 import { ProviderDialog } from '@/components/ai/ProviderDialog';
 import { FacesSection } from '@/components/ai/FacesSection';
 import { ImageSearchSection } from '@/components/ai/ImageSearchSection';
@@ -242,6 +243,10 @@ export function AIPage({ onNavigate }: { onNavigate: (path: string) => void }) {
             ))}
           </ul>
         )}
+      </Section>
+
+      <Section title="Assistant">
+        <AssistantSection />
       </Section>
 
       <Section title="Safety check">

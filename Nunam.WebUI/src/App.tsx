@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ListChecks, Server, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
+import { ListChecks, MessageCircleQuestion, Server, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { getMachines, getStatus, type IndexStatus, type MachineSummary, type SearchResult } from '@/api/nunam';
 import { useAuth } from '@/auth/context';
 import { AIPage } from '@/components/ai/AIPage';
 import { AccountMenu } from '@/components/AccountMenu';
+import { AskPage } from '@/components/ask/AskPage';
 import { FilterPanel } from '@/components/FilterPanel';
 import { IndexStatusDialog } from '@/components/IndexStatusDialog';
 import { JobsPage } from '@/components/jobs/JobsPage';
@@ -79,6 +80,10 @@ export default function App() {
   const activeFilters = [filters.type, filters.machine, filters.ext, filters.from, filters.to, filters.described, filters.safety].filter(Boolean).length;
   const headerActions = (
     <>
+      <Button variant="ghost" size="sm" onClick={() => navigate('/ask')} aria-current={route.page === 'ask' ? 'page' : undefined}>
+        <MessageCircleQuestion />
+        <span className="hidden sm:inline">Ask</span>
+      </Button>
       <Button variant="ghost" size="sm" onClick={() => navigate('/people')} aria-current={route.page === 'people' ? 'page' : undefined}>
         <Users />
         <span className="hidden sm:inline">People</span>
@@ -102,7 +107,7 @@ export default function App() {
     </>
   );
 
-  if (route.page === 'machines' || route.page === 'ai' || route.page === 'people' || route.page === 'jobs') {
+  if (route.page === 'machines' || route.page === 'ai' || route.page === 'people' || route.page === 'jobs' || route.page === 'ask') {
     return (
       <ExplicitImagesContext value={explicitImages}>
         <div className="min-h-svh bg-background text-foreground">
@@ -117,6 +122,8 @@ export default function App() {
             ? <MachinesPage machineId={route.machineId} onNavigate={navigate} />
             : route.page === 'people'
               ? <PeoplePage onSearch={searchFor} />
+            : route.page === 'ask'
+              ? <AskPage onSearch={searchFor} isAdmin={user.role === 'admin'} />
             : route.page === 'jobs'
               ? <JobsPage machineId={route.machineId} onNavigate={navigate} isAdmin={user.role === 'admin'} />
             : user.role === 'admin'

@@ -6,7 +6,12 @@ import { Blurred } from '@/components/Blurred';
 import { Badge } from '@/components/ui/badge';
 import { formatBytes, formatDate } from '@/lib/format';
 
-export function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: (result: SearchResult) => void }) {
+export function ResultCard({ result, onOpen, note }: {
+  result: SearchResult;
+  onOpen: (result: SearchResult) => void;
+  /** Why the file was picked, shown above its details. */
+  note?: string | null;
+}) {
   const folder = result.path.slice(0, result.path.length - result.fileName.length);
   const meta = [formatBytes(result.sizeBytes), formatDate(result.modifiedAt)].filter(Boolean).join(' · ');
 
@@ -50,6 +55,8 @@ export function ResultCard({ result, onOpen }: { result: SearchResult; onOpen: (
             <CopyPathButton path={result.path} />
           </span>
         </div>
+
+        {note && <p className="mt-1 text-sm">{note}</p>}
 
         {result.snippet ? (
           <p className="mt-1 line-clamp-2 text-sm text-foreground/80">

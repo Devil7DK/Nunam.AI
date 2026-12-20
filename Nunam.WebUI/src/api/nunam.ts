@@ -669,3 +669,111 @@ export const getImageSearch = (signal?: AbortSignal) => getJson<ImageSearchInfo>
 export const getFaceSettings = (signal?: AbortSignal) => getJson<FaceSettings>('/api/ai/faces', signal);
 export const saveFaceSettings = (enabled: boolean) => send<FaceSettings>('PUT', '/api/ai/faces', { enabled });
 export const deleteFaces = () => send<FaceSettings>('DELETE', '/api/ai/faces');
+
+export interface AssistantInfo {
+  available: boolean;
+  model: string;
+  keepHistory: boolean;
+}
+
+export interface AssistantFile {
+  file: SearchResult;
+  reason: string | null;
+}
+
+export type AssistantEvent =
+  | { type: 'search'; query: string; total: number }
+  | { type: 'answer'; message: string; files: AssistantFile[] }
+  | { type: 'saved'; conversationId: string }
+  | { type: 'error'; message: string };
+
+export interface AssistantTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+}
+
+export interface ConversationMessage {
+  role: 'user' | 'assistant';
+  text: string;
+  searches: string[];
+  files: AssistantFile[];
+  at: string;
+}
+
+export const getAssistant = (signal?: AbortSignal) => getJson<AssistantInfo>('/api/assistant', signal);
+export const saveAssistantPreferences = (keepHistory: boolean) =>
+  send<AssistantInfo>('PUT', '/api/assistant/preferences', { keepHistory });
+export const listConversations = (signal?: AbortSignal) => getJson<ConversationSummary[]>('/api/assistant/conversations', signal);
+export const getConversation = (id: string, signal?: AbortSignal) =>
+  getJson<{ id: string; title: string; messages: ConversationMessage[] }>(`/api/assistant/conversations/${id}`, signal);
+export const deleteConversation = (id: string) => send('DELETE', `/api/assistant/conversations/${id}`);
+export const deleteAllConversations = () => send('DELETE', '/api/assistant/conversations');
+
+/** Asks the assistant; each search it runs and then its answer arrive as they happen. */
+export async function* askAssistant(
+  body: { question: string; history?: AssistantTurn[]; conversationId?: string | null; safeSearch: boolean },
+  signal?: AbortSignal,
+): AsyncGenerator<AssistantEvent> {
+  const response = await fetch('/api/assistant/ask', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson', 'X-Nunam-Request': '1' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (response.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  if (!response.ok || !response.body) {
+    let message = `${response.status} ${response.statusText}`;
+    try {
+      const problem = await response.json();
+      message = Object.values(problem.errors ?? {}).flat().join(' ') || problem.detail || problem.title || message;
+    } catch {
+      // Not a problem-details body.
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let newline;
+    while ((newline = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (line) yield JSON.parse(line) as AssistantEvent;
+    }
+  }
+  if (buffer.trim()) yield JSON.parse(buffer) as AssistantEvent;
+}
+
+export interface AssistantSettings {
+  enabled: boolean;
+  kind: AIProviderKind;
+  baseUrl: string | null;
+  defaultBaseUrl: string;
+  model: string;
+  hasApiKey: boolean;
+  disableReasoning: boolean;
+  secretsConfigured: boolean;
+}
+
+export const getAssistantSettings = (signal?: AbortSignal) => getJson<AssistantSettings>('/api/ai/assistant', signal);
+export const saveAssistantSettings = (settings: {
+  enabled: boolean;
+  kind: AIProviderKind;
+  baseUrl: string | null;
+  model: string;
+  apiKey: string | null;
+  disableReasoning: boolean;
+}) => send<AssistantSettings>('PUT', '/api/ai/assistant', settings);
+export const testAssistant = () =>
+  send<{ seconds: number; searches: string[]; message: string | null; files: number; error: string | null }>('POST', '/api/ai/assistant/test');
