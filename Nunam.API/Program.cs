@@ -35,6 +35,7 @@ builder.Services.AddSingleton<FileRelay>();
 builder.Services.AddSingleton<FaceWorkerStatus>();
 builder.Services.AddSingleton<ImageSearch>();
 builder.Services.AddScoped<FaceGrouping>();
+builder.Services.AddScoped<Assistant>();
 builder.Services.AddHttpClient<DocumentConverter>(c => c.Timeout = TimeSpan.FromSeconds(90));
 builder.Services.AddMemoryCache(o => o.SizeLimit = 64 * 1024 * 1024);
 
@@ -114,5 +115,6 @@ app.MapAgentIndexerEndpoints();
 app.MapAgentWorkerEndpoints();
 app.MapAIEndpoints();
 app.MapJobEndpoints();
+app.MapAssistantEndpoints();
 
 app.Run();
