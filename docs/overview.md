@@ -61,6 +61,12 @@ With faces turned on (*AI* → *Faces*), the AI worker finds the faces in every 
 
 Names are shared by everyone on the server, but each person sees only faces in files on machines they can search. *Delete all faces* on the AI page forgets every face and name.
 
+## Jobs
+
+Each new or changed file goes through up to six stages: the indexer reads it, the safety check rates its preview, a vision model describes it, the embedding model turns its text into a vector, and the AI worker reads its preview for image search and for faces. The **Jobs** page shows each stage's queue, how many files it has done, its speed and the time left, for all machines or one, and the latest failures with their errors.
+
+Each stage can be restarted from there: *Queue the rest* queues the files without its result, *Redo all* every file it applies to, *Retry failed* puts failed jobs back, and *Clear waiting* empties its queue. Reading files again is for admins and a machine's owners, on machines that allow remote management; the AI stages are for admins.
+
 ## Who sees what
 
 Every person signs in with their own account. Admins see every machine. Everyone else sees only the machines shared with them, and the owner of a machine decides who that is. Each indexer signs in to the API with its own machine token, which reads and writes only its own machine's files. Removing a machine in the UI revokes its token.

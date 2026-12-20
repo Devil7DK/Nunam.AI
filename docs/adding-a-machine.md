@@ -100,14 +100,15 @@ Only admins see the new machine at first. To let others search it, open it under
 
 ## Managing it from the web UI
 
-**Machines** in the UI's header lists every machine you can see. Each indexer reports to the server every 30 seconds, and sends its log entries every few seconds. A machine that hasn't reported for 90 seconds shows as offline. Everyone who can see a machine sees whether it's online, its watch paths and its job queue. Admins and the machine's owners also see its logs (kept 7 days) and the settings in effect, with where each value came from. Passwords are never sent.
+**Machines** in the UI's header lists every machine you can see. Each indexer reports to the server every 30 seconds, and sends its log entries every few seconds. A machine that hasn't reported for 90 seconds shows as offline. Everyone who can see a machine sees whether it's online, its watch paths, and how many of its jobs wait or failed; **Open in Jobs** shows them stage by stage. Admins and the machine's owners also see its logs (kept 7 days) and the settings in effect, with where each value came from. Passwords are never sent.
 
 With `Indexer:RemoteManagement` on, admins and owners can also do these from the same page:
 
 - **Pause and resume parsing.** Changes are still queued while paused. Restarting the service resumes.
 - **Restart and rescan.** Only the workers restart, so the Windows or systemd service keeps running.
-- **Retry failed files.**
 - **Change settings:** machine name, watch paths, exclude patterns, skipping system folders, size limits, OCR, and which built-in parser reads each extension. A changed setting overrides the machine's own value until it's cleared, and saving restarts the indexer.
+
+On the **Jobs** page they can also read the machine's files again: the ones skipped before (images without a preview, files the indexer didn't recognize, media whose format it never read), or every file. Failed reads can be retried there, and waiting ones cleared.
 
 Settings that run programs or load code or data files (ffmpeg, Tesseract, commands, plugins, tessdata, the server and token) can only be changed on the machine. On Windows, a new watch path also needs *Configure Nunam Indexer* run on the machine, so the service account may read it.
 

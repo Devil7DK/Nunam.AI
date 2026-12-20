@@ -45,11 +45,11 @@ unzip -j buffalo_l.zip det_10g.onnx w600k_r50.onnx -d models/faces
 docker compose restart nunam-aiworker
 ```
 
-The worker checks their hashes and looks for them again every five minutes. Then turn faces on in the web UI under *AI* → *Faces*, and queue the images already indexed with *Find faces in existing images*.
+The worker checks their hashes and looks for them again every five minutes. Then turn faces on in the web UI under *AI* → *Faces*, and queue the images already indexed on the **Jobs** page: *Faces* → *Queue the rest*.
 
 ## Image search
 
-Searching with a picture, *Similar images* and finding images by words need each image's preview read once by the AI worker; new ones are read as they are indexed. The SigLIP models ship in the images. After updating to a release that adds image search, queue the images already indexed under *AI* → *Image search* → *Prepare existing images*. It runs on the worker's CPU, about 50 ms an image on a desktop processor.
+Searching with a picture, *Similar images* and finding images by words need each image's preview read once by the AI worker; new ones are read as they are indexed. The SigLIP models ship in the images. After updating to a release that adds image search, queue the images already indexed on the **Jobs** page: *Image search* → *Queue the rest*. It runs on the worker's CPU, about 50 ms an image on a desktop processor.
 
 ## Updating
 
