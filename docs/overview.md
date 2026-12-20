@@ -71,7 +71,10 @@ Conversations are kept only for people who turn on *Keep my conversations* on th
 
 ## Other AI apps (MCP)
 
-Nunam is also an MCP server, at `/api/mcp` on the web UI's address, so AI apps such as Claude Code, Open WebUI or LM Studio can search the files. Each person makes an access token under their account menu → *Access tokens* and gives it to the app as an `Authorization: Bearer` header; for Claude Code the dialog shows the `claude mcp add` command. The app then searches as that person, on the machines they may see, with these tools: `search_files`, `get_file`, `find_similar_images`, `list_machines`, `list_people`, and `read_file_text` while an admin allows MCP clients to read file text. A token works for the MCP server only; deleting it stops it at once. Apps that need OAuth to connect, such as Claude Desktop's custom connectors, can't sign in yet.
+Nunam is also an MCP server, at `/api/mcp` on the web UI's address, so AI apps such as Claude Desktop, claude.ai, Claude Code, Open WebUI or LM Studio can search the files. There are two ways to connect one:
+
+- **Sign in (OAuth).** Add the MCP address as a custom connector, as in Claude Desktop or claude.ai. The app opens Nunam's sign-in and a consent page that shows where the app returns to; *Allow* connects it. Connected apps are listed, and can be disconnected, under the account menu → *Access tokens and apps*.
+- **Access token.** For apps that take a header instead, make a token in the same dialog and give it to the app as `Authorization: Bearer`; for Claude Code the dialog shows the `claude mcp add` command. The app then searches as that person, on the machines they may see, with these tools: `search_files`, `get_file`, `find_similar_images`, `list_machines`, `list_people`, and `read_file_text` while an admin allows MCP clients to read file text. Tokens and connected apps work for the MCP server only; deleting or disconnecting one stops it at once.
 
 ## Jobs
 
