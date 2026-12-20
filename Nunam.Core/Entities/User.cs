@@ -16,6 +16,9 @@ namespace Nunam.Core.Entities
         public DateTimeOffset? LockedUntil { get; set; }
         public DateTimeOffset? LastSignIn { get; set; }
 
+        /// <summary>Whether Ask page conversations are saved; off unless the user turns it on.</summary>
+        public bool KeepAssistantHistory { get; set; }
+
         public ICollection<UserSession> Sessions { get; set; } = [];
         public ICollection<MachineAccess> MachineAccess { get; set; } = [];
     }

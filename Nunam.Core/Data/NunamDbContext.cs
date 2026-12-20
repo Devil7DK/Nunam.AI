@@ -11,6 +11,9 @@ namespace Nunam.Core.Data
         public DbSet<DescribeUsage> DescribeUsage => Set<DescribeUsage>();
         public DbSet<SafetyCheckSettings> SafetyCheckSettings => Set<SafetyCheckSettings>();
         public DbSet<IndexJob> IndexJobs => Set<IndexJob>();
+        public DbSet<AssistantSettings> AssistantSettings => Set<AssistantSettings>();
+        public DbSet<AssistantConversation> AssistantConversations => Set<AssistantConversation>();
+        public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
         public DbSet<User> Users => Set<User>();
         public DbSet<UserSession> UserSessions => Set<UserSession>();
         public DbSet<MachineAccess> MachineAccess => Set<MachineAccess>();
@@ -189,6 +192,22 @@ namespace Nunam.Core.Data
             {
                 e.HasIndex(x => x.CodeHash).IsUnique();
                 e.HasOne(x => x.Machine).WithMany().HasForeignKey(x => x.MachineId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            model.Entity<AssistantSettings>(e => e.Property(s => s.Kind).HasConversion<string>());
+
+            model.Entity<AssistantConversation>(e =>
+            {
+                e.HasIndex(c => new { c.UserId, c.UpdatedAt });
+                e.HasOne(c => c.User).WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            model.Entity<AssistantMessage>(e =>
+            {
+                e.HasIndex(m => new { m.ConversationId, m.Created });
+                e.Property(m => m.Role).HasConversion<string>();
+                e.Property(m => m.Files).HasColumnType("jsonb");
+                e.HasOne(m => m.Conversation).WithMany(c => c.Messages).HasForeignKey(m => m.ConversationId).OnDelete(DeleteBehavior.Cascade);
             });
 
             model.Entity<IndexerLogEntry>(e =>
