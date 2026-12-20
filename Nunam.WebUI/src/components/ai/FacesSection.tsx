@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { backfillFaces, deleteFaces, getFaceSettings, saveFaceSettings, type FaceSettings } from '@/api/nunam';
+import { deleteFaces, getFaceSettings, saveFaceSettings, type FaceSettings } from '@/api/nunam';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { QueueSummary } from '@/components/jobs/QueueSummary';
 import { formatDateTime } from '@/lib/format';
 
 const REFRESH_MS = 10_000;
@@ -44,13 +45,7 @@ export function FacesSection({ onNavigate }: { onNavigate: (path: string) => voi
     }
   };
 
-  const backfill = () => run(async () => {
-    const { queued } = await backfillFaces();
-    setMessage(queued === 0 ? 'Every image has been searched or is already queued.' : `Queued ${queued.toLocaleString()} images.`);
-  });
-
   if (!settings) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  const unscanned = settings.images - settings.scanned;
 
   return (
     <div className="space-y-4">
@@ -87,22 +82,12 @@ export function FacesSection({ onNavigate }: { onNavigate: (path: string) => voi
           <div><dt className="text-xs text-muted-foreground">Images searched</dt><dd>{settings.scanned.toLocaleString()} of {settings.images.toLocaleString()}</dd></div>
           <div><dt className="text-xs text-muted-foreground">Faces</dt><dd>{settings.faces.toLocaleString()}</dd></div>
           <div><dt className="text-xs text-muted-foreground">People</dt><dd>{settings.people.toLocaleString()} ({settings.named.toLocaleString()} named)</dd></div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Queue</dt>
-            <dd>
-              {settings.queue.pending.toLocaleString()} waiting
-              {settings.queue.failed > 0 && <span className="text-destructive"> · {settings.queue.failed.toLocaleString()} failed</span>}
-            </dd>
-          </div>
         </dl>
       </div>
 
+      <QueueSummary queue={settings.queue} onNavigate={onNavigate} />
       {message && <p className="text-sm text-muted-foreground">{message}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={() => void backfill()} disabled={busy || !settings.enabled || unscanned === 0}
-          title={settings.enabled ? undefined : 'Turn faces on first'}>
-          Find faces in existing images{unscanned > 0 && ` (${unscanned.toLocaleString()})`}
-        </Button>
         <Button variant="ghost" size="sm" onClick={() => onNavigate('/people')} disabled={settings.people === 0}>Open People</Button>
         <div className="flex-1" />
         {confirmDelete ? (

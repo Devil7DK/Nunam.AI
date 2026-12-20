@@ -13,6 +13,7 @@ import { ProviderDialog } from '@/components/ai/ProviderDialog';
 import { FacesSection } from '@/components/ai/FacesSection';
 import { ImageSearchSection } from '@/components/ai/ImageSearchSection';
 import { SafetyCheckSection } from '@/components/ai/SafetyCheckSection';
+import { QueueSummary } from '@/components/jobs/QueueSummary';
 import { Button } from '@/components/ui/button';
 import { formatRelative } from '@/lib/format';
 
@@ -207,7 +208,6 @@ export function AIPage({ onNavigate }: { onNavigate: (path: string) => void }) {
     );
   }
 
-  const { queue } = settings;
   const nextPriority = settings.providers.length ? Math.max(...settings.providers.map((p) => p.priority)) + 1 : 1;
 
   return (
@@ -224,10 +224,7 @@ export function AIPage({ onNavigate }: { onNavigate: (path: string) => void }) {
         title="Description providers"
         action={<Button size="sm" onClick={() => openDialog(null)}><Plus />Add provider</Button>}
       >
-        <p className="text-sm text-muted-foreground">
-          {queue.pending.toLocaleString()} waiting · {queue.processing.toLocaleString()} in progress · {queue.done.toLocaleString()} described
-          {queue.failed > 0 && ` · ${queue.failed.toLocaleString()} failed`}
-        </p>
+        <QueueSummary queue={settings.queue} onNavigate={onNavigate} />
         {!settings.secretsConfigured && (
           <p className="rounded-md border px-3 py-2 text-sm">
             API keys can’t be stored yet: set <code className="font-mono text-xs">NUNAM_SECRETS_KEY</code> in the server’s .env
@@ -252,7 +249,7 @@ export function AIPage({ onNavigate }: { onNavigate: (path: string) => void }) {
       </Section>
 
       <Section title="Image search">
-        <ImageSearchSection />
+        <ImageSearchSection onNavigate={onNavigate} />
       </Section>
 
       <Section title="Faces">

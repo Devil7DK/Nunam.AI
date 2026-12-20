@@ -25,3 +25,18 @@ export function formatRelative(iso: string | null): string {
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ago`;
   return formatDate(iso);
 }
+
+export function formatRate(perSecond: number): string {
+  if (perSecond >= 1) return `${perSecond.toFixed(perSecond >= 10 ? 0 : 1)}/s`;
+  const perMinute = perSecond * 60;
+  return perMinute >= 1 ? `${perMinute.toFixed(perMinute >= 10 ? 0 : 1)}/min` : `${(perMinute * 60).toFixed(0)}/h`;
+}
+
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return '< 1 min';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h ${minutes % 60} min`;
+  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+}

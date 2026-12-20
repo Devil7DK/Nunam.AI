@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ImageUp, Link2, Pause, Play, Plus, RotateCcw, RotateCw, Share2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Link2, Pause, Play, Plus, RotateCw, Share2, Trash2 } from 'lucide-react';
 import {
   deleteMachine,
   getIndexer,
   getIndexers,
-  reparseSkipped,
   sendIndexerCommand,
   type IndexerCommandKind,
   type IndexerDetails,
@@ -68,10 +67,8 @@ function MachineList({ machines, selected, onSelect }: {
 function Actions({ details, onSent }: { details: IndexerDetails; onSent: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const status = details.status;
   const remote = status?.remoteManagement ?? false;
-  const failed = details.jobs.filter((j) => j.kind === 'parse' && j.status === 'failed').reduce((n, j) => n + j.count, 0);
   const off = remote ? undefined : "This machine doesn't allow remote management";
 
   const send = async (kind: IndexerCommandKind) => {
@@ -97,33 +94,7 @@ function Actions({ details, onSent }: { details: IndexerDetails; onSent: () => v
       <Button variant="outline" size="sm" disabled={!remote || busy} title={off ?? 'Restart the workers and scan every watch path again'} onClick={() => send('restart')}>
         <RotateCw />{commandLabels.restart}
       </Button>
-      <Button variant="outline" size="sm" disabled={!remote || busy || failed === 0} title={off} onClick={() => send('retryFailed')}>
-        <RotateCcw />{commandLabels.retryFailed}{failed > 0 && ` (${failed.toLocaleString()})`}
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!remote || busy}
-        title={off ?? 'Parse images that got no preview, and files the indexer didn’t recognize, again: after raising the largest image to preview, or updating an indexer that missed text files with no extension, such as a Dockerfile.'}
-        onClick={async () => {
-          setBusy(true);
-          setError(null);
-          setNotice(null);
-          try {
-            const { queued } = await reparseSkipped(details.machineId);
-            setNotice(queued === 0 ? 'Nothing was skipped, or it is already queued.' : `Queued ${queued.toLocaleString()} files to parse again.`);
-            onSent();
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <ImageUp />Re-read skipped files
-      </Button>
       {error && <p role="alert" className="w-full text-sm text-destructive">{error}</p>}
-      {notice && <p className="w-full text-sm text-muted-foreground">{notice}</p>}
       {remote && status && !status.online && (
         <p className="w-full text-xs text-muted-foreground">The indexer is offline; actions wait until it is back.</p>
       )}
@@ -166,7 +137,12 @@ function RemoveMachine({ details, onRemoved }: { details: IndexerDetails; onRemo
   );
 }
 
-function MachineDetail({ machineId, onChanged, onRemoved }: { machineId: string; onChanged: () => void; onRemoved: () => void }) {
+function MachineDetail({ machineId, onChanged, onRemoved, onNavigate }: {
+  machineId: string;
+  onChanged: () => void;
+  onRemoved: () => void;
+  onNavigate: (path: string) => void;
+}) {
   const { user } = useAuth();
   const [details, setDetails] = useState<IndexerDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -233,13 +209,13 @@ function MachineDetail({ machineId, onChanged, onRemoved }: { machineId: string;
             <TabsTrigger value="logs">Logs</TabsTrigger>
             <TabsTrigger value="activity">Activity</TabsTrigger>
           </TabsList>
-          <TabsContent value="overview"><MachineOverview details={details} /></TabsContent>
+          <TabsContent value="overview"><MachineOverview details={details} onNavigate={onNavigate} /></TabsContent>
           <TabsContent value="settings"><MachineSettings key={machineId} details={details} onSaved={refreshSoon} /></TabsContent>
           <TabsContent value="logs"><MachineLogs machineId={machineId} /></TabsContent>
           <TabsContent value="activity"><MachineActivity commands={details.commands ?? []} /></TabsContent>
         </Tabs>
       ) : (
-        <MachineOverview details={details} />
+        <MachineOverview details={details} onNavigate={onNavigate} />
       )}
 
       <MachineAccessDialog
@@ -304,6 +280,7 @@ export function MachinesPage({ machineId, onNavigate }: { machineId: string | nu
               machineId={selected}
               onChanged={() => loadList()}
               onRemoved={() => { loadList(); onNavigate('/machines'); }}
+              onNavigate={onNavigate}
             />
           )}
         </div>

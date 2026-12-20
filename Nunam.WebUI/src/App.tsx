@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Server, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
+import { ListChecks, Server, SlidersHorizontal, Sparkles, Users } from 'lucide-react';
 import { getMachines, getStatus, type IndexStatus, type MachineSummary, type SearchResult } from '@/api/nunam';
 import { useAuth } from '@/auth/context';
 import { AIPage } from '@/components/ai/AIPage';
 import { AccountMenu } from '@/components/AccountMenu';
 import { FilterPanel } from '@/components/FilterPanel';
 import { IndexStatusDialog } from '@/components/IndexStatusDialog';
+import { JobsPage } from '@/components/jobs/JobsPage';
 import { MachinesPage } from '@/components/machines/MachinesPage';
 import { PeoplePage } from '@/components/people/PeoplePage';
 import { PreviewModal } from '@/components/PreviewModal';
@@ -86,6 +87,10 @@ export default function App() {
         <Server />
         <span className="hidden sm:inline">Machines</span>
       </Button>
+      <Button variant="ghost" size="sm" onClick={() => navigate('/jobs')} aria-current={route.page === 'jobs' ? 'page' : undefined}>
+        <ListChecks />
+        <span className="hidden sm:inline">Jobs</span>
+      </Button>
       {user.role === 'admin' && (
         <Button variant="ghost" size="sm" onClick={() => navigate('/ai')} aria-current={route.page === 'ai' ? 'page' : undefined}>
           <Sparkles />
@@ -97,7 +102,7 @@ export default function App() {
     </>
   );
 
-  if (route.page === 'machines' || route.page === 'ai' || route.page === 'people') {
+  if (route.page === 'machines' || route.page === 'ai' || route.page === 'people' || route.page === 'jobs') {
     return (
       <ExplicitImagesContext value={explicitImages}>
         <div className="min-h-svh bg-background text-foreground">
@@ -112,6 +117,8 @@ export default function App() {
             ? <MachinesPage machineId={route.machineId} onNavigate={navigate} />
             : route.page === 'people'
               ? <PeoplePage onSearch={searchFor} />
+            : route.page === 'jobs'
+              ? <JobsPage machineId={route.machineId} onNavigate={navigate} isAdmin={user.role === 'admin'} />
             : user.role === 'admin'
               ? <AIPage onNavigate={(path) => { window.location.href = path; }} />
               : <p className="mx-auto max-w-4xl px-4 py-6 text-sm text-muted-foreground">Only admins can see the AI settings.</p>}
@@ -175,7 +182,7 @@ export default function App() {
         </div>
 
         <PreviewModal result={open} onClose={() => setOpen(null)} onSearch={(q) => { setOpen(null); setFilters({ q }); }} />
-        {status && <IndexStatusDialog status={status} open={showStatus} onOpenChange={setShowStatus} />}
+        {status && <IndexStatusDialog status={status} open={showStatus} onOpenChange={setShowStatus} onNavigate={navigate} />}
       </div>
     </ExplicitImagesContext>
   );

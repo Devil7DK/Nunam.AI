@@ -93,8 +93,10 @@ export interface MachineSummary {
   canShare: boolean;
 }
 
+export type JobKind = 'parse' | 'classify' | 'describe' | 'embed' | 'imageEmbed' | 'faces';
+
 export interface JobCount {
-  kind: 'parse' | 'classify' | 'describe' | 'embed';
+  kind: JobKind;
   status: 'pending' | 'processing' | 'done' | 'failed';
   count: number;
 }
@@ -106,8 +108,18 @@ export interface IndexStatus {
   embedded: number;
   lastIndexedAt: string | null;
   jobs: JobCount[];
-  recentFailures: { id: string; kind: string; machine: string; path: string; stage: string; error: string | null; at: string }[];
+  recentFailures: FailedJob[];
   machines: MachineSummary[];
+}
+
+export interface FailedJob {
+  id: string;
+  kind: JobKind;
+  machine: string;
+  path: string;
+  stage: string;
+  error: string | null;
+  at: string;
 }
 
 export class ApiError extends Error {
@@ -196,6 +208,40 @@ export async function getFileText(id: string, signal?: AbortSignal): Promise<str
 }
 export const getMachines = (signal?: AbortSignal) => getJson<MachineSummary[]>('/api/machines', signal);
 export const getStatus = (signal?: AbortSignal) => getJson<IndexStatus>('/api/status', signal);
+
+export interface JobStage {
+  kind: JobKind;
+  pending: number;
+  processing: number;
+  done: number;
+  failed: number;
+  perSecond: number;
+  /** Files the stage applies to, and how many of them have its result. */
+  files: number;
+  complete: number;
+  /** Why the stage isn't running or can't be queued. */
+  notice: string | null;
+  canManage: boolean;
+}
+
+export interface JobsOverview {
+  stages: JobStage[];
+  /** canManage: the user may queue Parse jobs for it (owner or admin, and it allows remote management). */
+  machines: { id: string; name: string; canManage: boolean }[];
+  recentFailures: FailedJob[];
+}
+
+export type JobAction = 'queue-missing' | 'redo-all' | 'retry-failed' | 'clear-waiting';
+
+export function getJobs(machineId: string | null, failed: JobKind | null, signal?: AbortSignal) {
+  const query = new URLSearchParams();
+  if (machineId) query.set('machineId', machineId);
+  if (failed) query.set('failed', failed);
+  return getJson<JobsOverview>(`/api/jobs?${query}`, signal);
+}
+
+export const runJobAction = (kind: JobKind, action: JobAction, machineId: string | null) =>
+  send<{ affected: number; skipped: string[] }>('POST', `/api/jobs/${kind}/${action}`, { machineId });
 
 export const previewUrl = (id: string, size?: number) =>
   size ? `/api/files/${id}/preview?size=${size}` : `/api/files/${id}/preview`;
@@ -414,8 +460,6 @@ export function getIndexerLogs(machineId: string, options: { level?: LogLevel; b
   return getJson<IndexerLogEntry[]>(`/api/machines/${machineId}/indexer/logs?${query}`, signal);
 }
 /** Queues a machine's images without a preview and unrecognized files without content to be parsed again. */
-export const reparseSkipped = (machineId: string) =>
-  send<{ queued: number }>('POST', `/api/machines/${machineId}/indexer/reparse-skipped`);
 export const sendIndexerCommand = (machineId: string, kind: IndexerCommandKind) =>
   send<IndexerCommandInfo>('POST', `/api/machines/${machineId}/indexer/commands`, { kind });
 export const saveIndexerSettings = (machineId: string, settings: RemoteIndexerSettings) =>
@@ -567,7 +611,6 @@ export interface SafetyTestResult {
 
 export const updateSafetyCheck = (body: SafetyCheckInput) => send<SafetyCheckSettings>('PUT', '/api/ai/safety-check', body);
 export const testSafetyCheck = () => send<SafetyTestResult>('POST', '/api/ai/safety-check/test');
-export const backfillSafetyCheck = () => send<{ queued: number }>('POST', '/api/ai/safety-check/backfill');
 
 /** A face in a file's preview: its box as fractions of the preview's width and height, and who it is. */
 export interface FileFace {
@@ -622,9 +665,7 @@ export interface ImageSearchInfo {
 }
 
 export const getImageSearch = (signal?: AbortSignal) => getJson<ImageSearchInfo>('/api/ai/image-search', signal);
-export const backfillImageSearch = () => send<{ queued: number }>('POST', '/api/ai/image-search/backfill');
 
 export const getFaceSettings = (signal?: AbortSignal) => getJson<FaceSettings>('/api/ai/faces', signal);
 export const saveFaceSettings = (enabled: boolean) => send<FaceSettings>('PUT', '/api/ai/faces', { enabled });
-export const backfillFaces = () => send<{ queued: number }>('POST', '/api/ai/faces/backfill');
 export const deleteFaces = () => send<FaceSettings>('DELETE', '/api/ai/faces');
