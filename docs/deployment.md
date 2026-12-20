@@ -127,7 +127,7 @@ docker compose -f docker/docker-compose.yml exec -T postgres \
 
 The Ask page needs a chat model that can call tools. By default it uses the Ollama server at `AI_BASE_URL` with `gemma4:12b-it-qat`, the model that describes images, so the GPU doesn't swap models to answer; a question takes a few seconds. Admins can pick another under *AI* → *Assistant*: another Ollama model, or an OpenAI-compatible API, local or in the cloud, with its key stored like the describe providers' keys. *Test* asks "Where are my bills?" and shows the searches it ran.
 
-The model receives each question and the names, folders, dates and text snippets of the files its searches find. A cloud model receives all of that. While a large backlog is being described on the same GPU, answers wait their turn unless Ollama runs requests in parallel (`OLLAMA_NUM_PARALLEL`).
+The model receives each question and the names, folders, dates and text snippets of the files its searches find. A cloud model receives all of that. Two switches there decide whether agents may read whole files' text: one for the Ask page's model, one for MCP clients (see the overview). Both are off until turned on; MCP clients' own models, which may be cloud ones, receive the text they read. While a large backlog is being described on the same GPU, answers wait their turn unless Ollama runs requests in parallel (`OLLAMA_NUM_PARALLEL`).
 
 ## Describing with other models
 

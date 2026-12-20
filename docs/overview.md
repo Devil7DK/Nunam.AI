@@ -65,7 +65,13 @@ Names are shared by everyone on the server, but each person sees only faces in f
 
 The **Ask** page takes a request in plain words, such as "where are my bills" or "find the land documents". A chat model turns it into searches, using the words such a file would contain and the search box's filters, tries other wording when the first search finds little, and shows the files that fit with a few words on why. Follow-ups such as "only the ones from 2023" refine the last answer. Every search runs as the person asking, so it finds only what they may see, and the model can only show files its searches returned.
 
+When an admin allows it (*AI* → *Assistant* → *Let the Ask page's model read the text of files it finds*), the assistant also reads the text of the likeliest files and answers from them: "how much was my March electricity bill?" gets the amount and the due date, with the bill shown. Otherwise it finds files but answers only from what search results show.
+
 Conversations are kept only for people who turn on *Keep my conversations* on the Ask page; otherwise a conversation is gone when the page is left. Saved ones can be deleted there.
+
+## Other AI apps (MCP)
+
+Nunam is also an MCP server, at `/api/mcp` on the web UI's address, so AI apps such as Claude Code, Open WebUI or LM Studio can search the files. Each person makes an access token under their account menu → *Access tokens* and gives it to the app as an `Authorization: Bearer` header; for Claude Code the dialog shows the `claude mcp add` command. The app then searches as that person, on the machines they may see, with these tools: `search_files`, `get_file`, `find_similar_images`, `list_machines`, `list_people`, and `read_file_text` while an admin allows MCP clients to read file text. A token works for the MCP server only; deleting it stops it at once. Apps that need OAuth to connect, such as Claude Desktop's custom connectors, can't sign in yet.
 
 ## Jobs
 
