@@ -123,6 +123,12 @@ docker compose -f docker/docker-compose.yml exec -T postgres \
   pg_dump -U nunam -Fc nunam > nunam-$(date +%F).dump
 ```
 
+## The Ask page's model
+
+The Ask page needs a chat model that can call tools. By default it uses the Ollama server at `AI_BASE_URL` with `gemma4:12b-it-qat`, the model that describes images, so the GPU doesn't swap models to answer; a question takes a few seconds. Admins can pick another under *AI* → *Assistant*: another Ollama model, or an OpenAI-compatible API, local or in the cloud, with its key stored like the describe providers' keys. *Test* asks "Where are my bills?" and shows the searches it ran.
+
+The model receives each question and the names, folders, dates and text snippets of the files its searches find. A cloud model receives all of that. While a large backlog is being described on the same GPU, answers wait their turn unless Ollama runs requests in parallel (`OLLAMA_NUM_PARALLEL`).
+
 ## Describing with other models
 
 Admins manage the models that describe images on the web UI's **AI** page. On the first start of this version, the server creates one provider, *Local Ollama* with `gemma4:12b-it-qat` at `AI_BASE_URL`, and credits it with the descriptions already written; `AI_CHAT_MODEL` is no longer read and can be removed from `.env`. More can be added: another Ollama server, or a cloud model through an OpenAI-compatible API (presets for Anthropic, OpenRouter and Gemini fill in the address and list prices).

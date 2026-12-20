@@ -61,6 +61,12 @@ With faces turned on (*AI* → *Faces*), the AI worker finds the faces in every 
 
 Names are shared by everyone on the server, but each person sees only faces in files on machines they can search. *Delete all faces* on the AI page forgets every face and name.
 
+## Asking
+
+The **Ask** page takes a request in plain words, such as "where are my bills" or "find the land documents". A chat model turns it into searches, using the words such a file would contain and the search box's filters, tries other wording when the first search finds little, and shows the files that fit with a few words on why. Follow-ups such as "only the ones from 2023" refine the last answer. Every search runs as the person asking, so it finds only what they may see, and the model can only show files its searches returned.
+
+Conversations are kept only for people who turn on *Keep my conversations* on the Ask page; otherwise a conversation is gone when the page is left. Saved ones can be deleted there.
+
 ## Jobs
 
 Each new or changed file goes through up to six stages: the indexer reads it, the safety check rates its preview, a vision model describes it, the embedding model turns its text into a vector, and the AI worker reads its preview for image search and for faces. The **Jobs** page shows each stage's queue, how many files it has done, its speed and the time left, for all machines or one, and the latest failures with their errors.
