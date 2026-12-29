@@ -89,12 +89,12 @@ namespace Nunam.Indexer.Workers
                     catch (OperationCanceledException) when (deadline.IsCancellationRequested)
                     {
                         _logger.LogWarning("Parsing {Path} took longer than {Seconds}s; giving up on it", job.Path, _options.ParseTimeoutSeconds);
-                        result = Failed(stage.Stage, $"Parsing took longer than {_options.ParseTimeoutSeconds} seconds.");
+                        result = Failed(stage.Stage, $"Parsing took longer than {_options.ParseTimeoutSeconds} seconds.", StatsOnly(job.Path));
                     }
                     catch (Exception ex)
                     {
                         _logger.LogError(ex, "Parse job {JobId} for {Path} failed", job.Id, job.Path);
-                        result = Failed(stage.Stage, ex.Message);
+                        result = Failed(stage.Stage, ex.Message, StatsOnly(job.Path));
                     }
                 }
                 _unsent.Enqueue((job.Id, job.Path, result));
@@ -236,8 +236,29 @@ namespace Nunam.Indexer.Workers
         /// <summary>Shutdown isn't the file's fault: the job goes back without using up an attempt.</summary>
         private static ParseResult Returned() => new(JobOutcome.Returned, IndexJobStage.None, null, null);
 
-        private static ParseResult Failed(IndexJobStage stage, string error) =>
-            new(JobOutcome.Failed, stage, Truncate(error, 2000), null);
+        private static ParseResult Failed(IndexJobStage stage, string error, ParsedFile? stats = null) =>
+            new(JobOutcome.Failed, stage, Truncate(error, 2000), stats);
+
+        /// <summary>
+        /// The name, size and dates of a file no parser could read, so it still counts in disk usage and
+        /// can be found by name; null when it is gone or out of scope.
+        /// </summary>
+        private ParsedFile? StatsOnly(string path)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (!scope.Allows(path, out _) || !info.Exists) return null;
+                var (fileType, _) = detector.Detect(info);
+                return new ParsedFile(info.Name, info.Extension, info.Length, fileType, info.CreationTimeUtc, info.LastWriteTimeUtc,
+                    null, null, null, false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Could not read the details of {Path}", path);
+                return null;
+            }
+        }
 
         /// <summary>How far a parse got, for the job's record when it fails.</summary>
         private sealed class StageTracker

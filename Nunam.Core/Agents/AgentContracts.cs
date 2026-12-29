@@ -48,6 +48,7 @@ namespace Nunam.Core.Agents
         Returned,
     }
 
+    /// <param name="File">The parsed file when done; when failed, optionally just its name, size and dates.</param>
     public record ParseResult(JobOutcome Outcome, IndexJobStage Stage, string? Error, ParsedFile? File);
 
     /// <param name="Metadata">JSON object, or null.</param>
