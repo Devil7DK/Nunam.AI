@@ -131,3 +131,20 @@
     @apply font-sans;
     }
 }
+/* Disk usage colours by file type. Only three hues pass colour-blind separation when every tile can
+   touch every other, so audio and other files are greys apart in lightness. */
+:root {
+    --usage-video: #257de0;
+    --usage-image: #f47230;
+    --usage-document: #00b894;
+    --usage-audio: #b8b8b8;
+    --usage-other: #8c8c8c;
+}
+
+.dark {
+    --usage-video: #338ced;
+    --usage-image: #e76624;
+    --usage-document: #00a888;
+    --usage-audio: #8a8a8a;
+    --usage-other: #555555;
+}

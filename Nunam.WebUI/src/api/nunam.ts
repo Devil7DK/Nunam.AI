@@ -838,3 +838,57 @@ export interface ConnectedApp {
 
 export const listConnectedApps = (signal?: AbortSignal) => getJson<ConnectedApp[]>('/api/account/apps', signal);
 export const disconnectApp = (id: string) => send('DELETE', `/api/account/apps/${id}`);
+
+export interface UsageRest {
+  items: number;
+  bytes: number;
+  files: number;
+}
+
+export interface UsageEntry {
+  /** The name in its folder; for a watch folder, its full path. */
+  name: string;
+  isFolder: boolean;
+  bytes: number;
+  files: number;
+  fileType: FileType | null;
+  fileId: string | null;
+  /** A folder's own largest entries, one level down. */
+  entries: UsageEntry[] | null;
+  rest: UsageRest | null;
+}
+
+export interface UsageType {
+  /** Lower case with its dot, or empty for files without one. */
+  extension: string;
+  fileType: FileType;
+  bytes: number;
+  files: number;
+}
+
+/** A folder's size, summed from the indexed files under it; `path` is null for the machine's watch folders. */
+export interface DiskUsage {
+  machineId: string;
+  machine: string;
+  path: string | null;
+  root: string | null;
+  separator: string;
+  bytes: number;
+  files: number;
+  entries: UsageEntry[];
+  rest: UsageRest | null;
+  types: UsageType[];
+  otherTypes: UsageRest | null;
+}
+
+function usageQuery(machineId: string, path: string | null) {
+  const query = new URLSearchParams({ machineId });
+  if (path) query.set('path', path);
+  return query;
+}
+
+export const getDiskUsage = (machineId: string, path: string | null, signal?: AbortSignal) =>
+  getJson<DiskUsage>(`/api/usage?${usageQuery(machineId, path)}`, signal);
+
+export const getLargestFiles = (machineId: string, path: string | null, signal?: AbortSignal) =>
+  getJson<SearchResult[]>(`/api/usage/largest?${usageQuery(machineId, path)}`, signal);
