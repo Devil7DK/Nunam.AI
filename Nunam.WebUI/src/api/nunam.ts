@@ -890,5 +890,8 @@ function usageQuery(machineId: string, path: string | null) {
 export const getDiskUsage = (machineId: string, path: string | null, signal?: AbortSignal) =>
   getJson<DiskUsage>(`/api/usage?${usageQuery(machineId, path)}`, signal);
 
-export const getLargestFiles = (machineId: string, path: string | null, signal?: AbortSignal) =>
-  getJson<SearchResult[]>(`/api/usage/largest?${usageQuery(machineId, path)}`, signal);
+export function getLargestFiles(machineId: string, path: string | null, limit: number, signal?: AbortSignal) {
+  const query = usageQuery(machineId, path);
+  query.set('limit', String(limit));
+  return getJson<SearchResult[]>(`/api/usage/largest?${query}`, signal);
+}

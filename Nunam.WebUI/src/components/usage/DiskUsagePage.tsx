@@ -15,14 +15,27 @@ import { CopyPathButton } from '@/components/CopyPathButton';
 import { FileIcon } from '@/components/FileIcon';
 import { PreviewModal } from '@/components/PreviewModal';
 import { Button } from '@/components/ui/button';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { formatBytes } from '@/lib/format';
 import { Treemap } from './Treemap';
+import { fileTiles, folderTiles } from './treemapTiles';
 import { formatShare, typeColor, typeName } from './usageTypes';
 
 const selectClass =
   'h-8 rounded-md border bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 const legendOrder: FileType[] = ['video', 'image', 'document', 'audio', 'other'];
+
+/** Files drawn in the flat view; the rest share one tile. */
+const CHARTED_FILES = 200;
+const LISTED_FILES = 50;
+
+type ChartView = 'folders' | 'files';
+const VIEW_KEY = 'nunam.usage.view';
+
+function storedView(): ChartView {
+  return localStorage.getItem(VIEW_KEY) === 'files' ? 'files' : 'folders';
+}
 
 function join(base: string | null, segments: string[], separator: string): string {
   let path = base ?? '';
@@ -50,6 +63,12 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
   const [largest, setLargest] = useState<{ key: string; files: SearchResult[] } | null>(null);
   const [error, setError] = useState<{ key: string; message: string } | null>(null);
   const [preview, setPreview] = useState<SearchResult | null>(null);
+  const [view, setView] = useState<ChartView>(storedView);
+
+  const changeView = (next: ChartView) => {
+    setView(next);
+    localStorage.setItem(VIEW_KEY, next);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,7 +85,7 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
     getDiskUsage(machine, path, controller.signal).then(
       (usage) => setLoaded({ key, usage }),
       (e: Error) => { if (e.name !== 'AbortError') setError({ key, message: e.message }); });
-    getLargestFiles(machine, path, controller.signal).then(
+    getLargestFiles(machine, path, CHARTED_FILES, controller.signal).then(
       (files) => setLargest({ key, files }),
       () => {});
     return () => controller.abort();
@@ -74,6 +93,13 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
 
   const usage = loaded?.usage ?? null;
   const stale = loaded?.key !== key;
+  const largestHere = largest?.key === key ? largest.files : null;
+
+  const tiles = useMemo(() => {
+    if (!usage) return [];
+    if (view === 'folders') return folderTiles(usage.entries, usage.rest);
+    return largestHere ? fileTiles(largestHere, usage.bytes, usage.files, usage.path, usage.separator) : [];
+  }, [usage, view, largestHere]);
   const failed = error?.key === key ? error.message : null;
 
   const openSegments = (segments: string[]) => {
@@ -152,15 +178,32 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
             ? <p className="text-sm text-muted-foreground">{usage.path ? 'No indexed files in this folder.' : 'This machine has no watch folders reported yet.'}</p>
             : (
               <>
-                <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Colours">
-                  {legendOrder.map((t) => (
-                    <li key={t} className="flex items-center gap-1.5">
-                      <span className="size-2.5 rounded-[2px]" style={{ background: typeColor[t] }} />{typeName[t]}
+                <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <ul className="flex flex-1 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Colours">
+                    {legendOrder.map((t) => (
+                      <li key={t} className="flex items-center gap-1.5">
+                        <span className="size-2.5 rounded-[2px]" style={{ background: typeColor[t] }} />{typeName[t]}
+                      </li>
+                    ))}
+                    <li>
+                      {view === 'folders'
+                        ? 'Folders are paler and take the colour of what fills most of them.'
+                        : `The ${Math.min(CHARTED_FILES, usage.files).toLocaleString()} largest files, wherever they are under this folder.`}
                     </li>
-                  ))}
-                  <li>Folders are paler and take the colour of what fills most of them.</li>
-                </ul>
-                <Treemap key={usage.path ?? ""} entries={usage.entries} rest={usage.rest} total={usage.bytes} onOpenFolder={openSegments} onOpenFile={openFile} />
+                  </ul>
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={view}
+                    onValueChange={(value) => value && changeView(value as ChartView)}
+                    aria-label="Chart"
+                  >
+                    <ToggleGroupItem value="folders" className="px-3">Folders</ToggleGroupItem>
+                    <ToggleGroupItem value="files" className="px-3">Files</ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+                <Treemap key={`${usage.path ?? ''}|${view}`} tiles={tiles} total={usage.bytes} onOpenFolder={openSegments} onOpenFile={openFile} />
               </>
             )}
 
@@ -171,11 +214,11 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
             </div>
           )}
 
-          {largest?.key === key && largest.files.length > 0 && (
+          {largestHere && largestHere.length > 0 && (
             <section className="mt-8">
               <h2 className="mb-2 text-sm font-semibold">Largest files</h2>
               <ol className="divide-y text-sm">
-                {largest.files.map((f) => (
+                {largestHere.slice(0, LISTED_FILES).map((f) => (
                   <li key={f.id}>
                     <button type="button" className="flex w-full items-center gap-3 px-1 py-1.5 text-left hover:bg-muted/60" onClick={() => setPreview(f)}>
                       <FileIcon type={f.fileType} className="size-4 shrink-0 text-muted-foreground" />
