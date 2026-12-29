@@ -84,7 +84,7 @@ Each stage can be restarted from there: *Queue the rest* queues the files withou
 
 ## Disk usage
 
-The **Disk usage** page shows where the space goes on each machine, like WinDirStat: a treemap of the current folder, two levels deep and coloured by file type, beside a table of its folders and files by size, the space each file extension takes, and the largest files under it. Switch the treemap to *Files* to see the largest files on their own, wherever they are under the folder. Click a folder to go into it, or a file to preview it.
+The **Disk usage** page shows where the space goes, on all your machines together or on one, like WinDirStat: a treemap of the current folder, two levels deep and coloured by file type, beside a table of its folders and files by size, the space each file extension takes, and the largest files under it. Switch the treemap to *Files* to see the largest files on their own, wherever they are under the folder. Click a folder to go into it, or a file to preview it.
 
 Sizes are added up from the index, so only files under a machine's watch folders count, and excluded folders don't. Nothing on the page deletes or moves files.
 

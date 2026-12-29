@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChevronRight, Folder } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Folder, Server } from 'lucide-react';
 import {
   getDiskUsage,
   getFile,
@@ -45,13 +45,15 @@ function join(base: string | null, segments: string[], separator: string): strin
   return path;
 }
 
-function usagePath(machineId: string, path: string | null) {
-  const query = new URLSearchParams({ machine: machineId });
-  if (path) query.set('path', path);
-  return `/usage?${query}`;
+function usagePath(machineId: string | null, path: string | null) {
+  const query = new URLSearchParams();
+  if (machineId) query.set('machine', machineId);
+  if (machineId && path) query.set('path', path);
+  const search = query.toString();
+  return search ? `/usage?${search}` : '/usage';
 }
 
-/** Where the space goes on a machine: its watch folders and their folders by size, as a treemap and a table. */
+/** Where the space goes on every machine, or one: its watch folders and their folders by size, as a treemap and a table. */
 export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
   machineId: string | null;
   path: string | null;
@@ -76,11 +78,10 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
     return () => controller.abort();
   }, []);
 
-  const machine = machineId ?? machines?.[0]?.id ?? null;
+  const machine = machineId;
   const key = `${machine}|${path ?? ''}`;
 
   useEffect(() => {
-    if (!machine) return;
     const controller = new AbortController();
     getDiskUsage(machine, path, controller.signal).then(
       (usage) => setLoaded({ key, usage }),
@@ -98,13 +99,15 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
   const tiles = useMemo(() => {
     if (!usage) return [];
     if (view === 'folders') return folderTiles(usage.entries, usage.rest);
-    return largestHere ? fileTiles(largestHere, usage.bytes, usage.files, usage.path, usage.separator) : [];
+    return largestHere ? fileTiles(largestHere, usage.bytes, usage.files, usage.path, usage.separator, usage.machineId === null) : [];
   }, [usage, view, largestHere]);
   const failed = error?.key === key ? error.message : null;
 
   const openSegments = (segments: string[]) => {
-    if (!usage || !machine) return;
-    onNavigate(usagePath(machine, join(usage.path, segments, usage.separator)));
+    if (!usage) return;
+    // Across machines the first segment is the machine's id and the second a watch folder's full path.
+    if (usage.machineId === null) onNavigate(usagePath(segments[0], segments[1] ?? null));
+    else onNavigate(usagePath(usage.machineId, join(usage.path, segments, usage.separator)));
   };
 
   const openFile = (fileId: string) => {
@@ -141,17 +144,26 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
           aria-label="Machine"
           className={`${selectClass} ml-auto`}
           value={machine ?? ''}
-          onChange={(e) => onNavigate(usagePath(e.target.value, null))}
+          onChange={(e) => onNavigate(usagePath(e.target.value || null, null))}
         >
+          <option value="">All machines</option>
           {machines?.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
         </select>
       </div>
 
       {usage && (
         <nav aria-label="Folder" className="mb-1 flex min-w-0 flex-wrap items-center gap-0.5 text-sm">
-          <button type="button" className="rounded px-1 hover:bg-muted" onClick={() => machine && onNavigate(usagePath(machine, null))}>
-            {usage.machine}
-          </button>
+          {usage.machine === null
+            ? <span className="px-1 font-medium" aria-current="page">All machines</span>
+            : (
+              <>
+                <button type="button" className="rounded px-1 hover:bg-muted" onClick={() => onNavigate(usagePath(null, null))}>All machines</button>
+                <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+                {usage.path
+                  ? <button type="button" className="rounded px-1 hover:bg-muted" onClick={() => onNavigate(usagePath(machine, null))}>{usage.machine}</button>
+                  : <span className="px-1 font-medium" aria-current="page">{usage.machine}</span>}
+              </>
+            )}
           {crumbs.map((c, i) => (
             <span key={c.path} className="flex min-w-0 items-center gap-0.5">
               <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
@@ -171,11 +183,11 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
         <div className={stale ? 'opacity-60 transition-opacity' : undefined}>
           <p className="mb-3 text-sm text-muted-foreground tabular-nums">
             <span className="font-medium text-foreground">{formatBytes(usage.bytes)}</span> in {usage.files.toLocaleString()} {usage.files === 1 ? 'file' : 'files'}.
-            {' '}Only indexed files under the machine’s watch folders count, so excluded folders aren’t included.
+            {' '}Only indexed files under each machine’s watch folders count, so excluded folders aren’t included.
           </p>
 
           {usage.entries.length === 0
-            ? <p className="text-sm text-muted-foreground">{usage.path ? 'No indexed files in this folder.' : 'This machine has no watch folders reported yet.'}</p>
+            ? <p className="text-sm text-muted-foreground">{usage.path ? 'No indexed files in this folder.' : usage.machineId ? 'This machine has no watch folders reported yet.' : 'No machines are indexed yet.'}</p>
             : (
               <>
                 <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -203,7 +215,7 @@ export function DiskUsagePage({ machineId, path, onNavigate, onSearch }: {
                     <ToggleGroupItem value="files" className="px-3">Files</ToggleGroupItem>
                   </ToggleGroup>
                 </div>
-                <Treemap key={`${usage.path ?? ''}|${view}`} tiles={tiles} total={usage.bytes} onOpenFolder={openSegments} onOpenFile={openFile} />
+                <Treemap key={`${usage.machineId ?? ''}|${usage.path ?? ''}|${view}`} tiles={tiles} total={usage.bytes} onOpenFolder={openSegments} onOpenFile={openFile} />
               </>
             )}
 
@@ -255,7 +267,7 @@ function EntryTable({ usage, onOpenFolder, onOpenFile }: {
   onOpenFile: (fileId: string) => void;
 }) {
   const open = (e: UsageEntry) => {
-    if (e.isFolder) onOpenFolder([e.name]);
+    if (e.isFolder) onOpenFolder([e.machineId ?? e.name]);
     else if (e.fileId) onOpenFile(e.fileId);
   };
   return (
@@ -273,10 +285,12 @@ function EntryTable({ usage, onOpenFolder, onOpenFile }: {
           {usage.entries.map((e) => {
             const share = usage.bytes > 0 ? e.bytes / usage.bytes : 0;
             return (
-              <tr key={e.name} className="border-b last:border-0 hover:bg-muted/50">
+              <tr key={e.machineId ?? e.name} className="border-b last:border-0 hover:bg-muted/50">
                 <td className="max-w-0 py-1.5 pr-4">
                   <button type="button" className="flex w-full min-w-0 items-center gap-2 text-left" onClick={() => open(e)}>
-                    {e.isFolder
+                    {usage.machineId === null
+                      ? <Server className="size-4 shrink-0 text-muted-foreground" />
+                      : e.isFolder
                       ? <Folder className="size-4 shrink-0 text-muted-foreground" />
                       : <FileIcon type={e.fileType ?? 'other'} className="size-4 shrink-0 text-muted-foreground" />}
                     <span className="truncate">{e.name}</span>

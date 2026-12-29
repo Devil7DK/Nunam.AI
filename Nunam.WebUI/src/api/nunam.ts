@@ -856,6 +856,8 @@ export interface UsageEntry {
   /** A folder's own largest entries, one level down. */
   entries: UsageEntry[] | null;
   rest: UsageRest | null;
+  /** Set on machines and their watch folders when every machine is listed. */
+  machineId?: string | null;
 }
 
 export interface UsageType {
@@ -866,10 +868,13 @@ export interface UsageType {
   files: number;
 }
 
-/** A folder's size, summed from the indexed files under it; `path` is null for the machine's watch folders. */
+/**
+ * A folder's size, summed from the indexed files under it; `path` is null for a machine's watch folders,
+ * and `machineId` too for every machine, listed as entries.
+ */
 export interface DiskUsage {
-  machineId: string;
-  machine: string;
+  machineId: string | null;
+  machine: string | null;
   path: string | null;
   root: string | null;
   separator: string;
@@ -881,16 +886,17 @@ export interface DiskUsage {
   otherTypes: UsageRest | null;
 }
 
-function usageQuery(machineId: string, path: string | null) {
-  const query = new URLSearchParams({ machineId });
+function usageQuery(machineId: string | null, path: string | null) {
+  const query = new URLSearchParams();
+  if (machineId) query.set('machineId', machineId);
   if (path) query.set('path', path);
   return query;
 }
 
-export const getDiskUsage = (machineId: string, path: string | null, signal?: AbortSignal) =>
+export const getDiskUsage = (machineId: string | null, path: string | null, signal?: AbortSignal) =>
   getJson<DiskUsage>(`/api/usage?${usageQuery(machineId, path)}`, signal);
 
-export function getLargestFiles(machineId: string, path: string | null, limit: number, signal?: AbortSignal) {
+export function getLargestFiles(machineId: string | null, path: string | null, limit: number, signal?: AbortSignal) {
   const query = usageQuery(machineId, path);
   query.set('limit', String(limit));
   return getJson<SearchResult[]>(`/api/usage/largest?${query}`, signal);
