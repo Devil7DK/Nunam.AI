@@ -358,6 +358,13 @@ namespace Nunam.API.Endpoints
                 case JobOutcome.Failed:
                     job.Status = IndexJobStatus.Failed;
                     job.Error = Truncate(result.Error ?? "Failed.", 2000);
+                    // A file no parser could read is still kept by name and size, so it counts in disk usage
+                    // and can be found. An existing row keeps the content of the last read that worked.
+                    if (result.File is { } stats
+                        && !await db.Files.AnyAsync(f => f.MachineId == job.MachineId && f.Path == job.Path, cancellationToken))
+                    {
+                        await UpsertAsync(db, job, stats with { Content = null, Metadata = null, PreviewImage = null, NeedsDescribe = false, Safety = null }, cancellationToken);
+                    }
                     break;
                 case JobOutcome.Retry:
                     job.Status = IndexJobStatus.Pending;
