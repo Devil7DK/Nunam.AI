@@ -82,6 +82,12 @@ Each new or changed file goes through up to six stages: the indexer reads it, th
 
 Each stage can be restarted from there: *Queue the rest* queues the files without its result, *Redo all* every file it applies to, *Retry failed* puts failed jobs back, and *Clear waiting* empties its queue. Reading files again is for admins and a machine's owners, on machines that allow remote management; the AI stages are for admins.
 
+## Disk usage
+
+The **Disk usage** page shows where the space goes on each machine, like WinDirStat: a treemap of the current folder, two levels deep and coloured by file type, beside a table of its folders and files by size, the space each file extension takes, and the largest files under it. Click a folder to go into it, or a file to preview it.
+
+Sizes are added up from the index, so only files under a machine's watch folders count, and excluded folders don't. Nothing on the page deletes or moves files.
+
 ## Who sees what
 
 Every person signs in with their own account. Admins see every machine. Everyone else sees only the machines shared with them, and the owner of a machine decides who that is. Each indexer signs in to the API with its own machine token, which reads and writes only its own machine's files. Removing a machine in the UI revokes its token.
