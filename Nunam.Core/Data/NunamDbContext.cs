@@ -55,6 +55,11 @@ namespace Nunam.Core.Data
                 e.HasAlternateKey(f => new { f.MachineId, f.Path });
 
                 e.HasIndex(f => f.MachineId);
+                // Disk usage reads a folder as one range of this index: byte order keeps a folder's paths
+                // together, where the database's collation ignores separators.
+                e.HasIndex(f => new { f.MachineId, f.Path })
+                    .UseCollation(null!, "C")
+                    .IncludeProperties(f => new { f.SizeBytes, f.FileType, f.Extension, f.Id });
                 e.HasIndex(f => f.Extension);
                 e.HasIndex(f => f.FileType);
                 e.HasIndex(f => f.FileModifiedAt);

@@ -694,6 +694,12 @@ namespace Nunam.Core.Data.Migrations
                     b.HasIndex("MachineId")
                         .HasDatabaseName("ix_files_machine_id");
 
+                    b.HasIndex("MachineId", "Path")
+                        .HasDatabaseName("ix_files_machine_id_path");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("MachineId", "Path"), new[] { "SizeBytes", "FileType", "Extension", "Id" });
+                    NpgsqlIndexBuilderExtensions.UseCollation(b.HasIndex("MachineId", "Path"), new[] { null, "C" });
+
                     b.ToTable("files", (string)null);
                 });
 
