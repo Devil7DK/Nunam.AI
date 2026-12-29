@@ -127,6 +127,7 @@ app.MapAgentIndexerEndpoints();
 app.MapAgentWorkerEndpoints();
 app.MapAIEndpoints();
 app.MapJobEndpoints();
+app.MapDiskUsageEndpoints();
 app.MapAssistantEndpoints();
 app.MapAccessTokenEndpoints();
 app.MapOAuthEndpoints();
