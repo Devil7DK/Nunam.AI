@@ -90,6 +90,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ env.VERSION }}
           cache-from: type=gha,scope=${{ matrix.image }}
 
       - name: Attach the image archive

@@ -21,7 +21,9 @@ RUN dotnet build "./Nunam.API.csproj" -c $BUILD_CONFIGURATION -o /app/build
 # This stage is used to publish the service project to be copied to the final stage
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./Nunam.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+# The release's version, which the metrics report; builds between releases stay 0.0.0.
+ARG VERSION=0.0.0
+RUN dotnet publish "./Nunam.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false /p:Version=$VERSION
 
 # This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
 FROM base AS final
