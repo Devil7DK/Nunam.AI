@@ -8,9 +8,12 @@ using Nunam.API;
 using Nunam.API.Agents;
 using Nunam.API.Auth;
 using Nunam.API.Endpoints;
+using Nunam.API.Metrics;
 using Nunam.API.Services;
 using Nunam.Core.AI;
 using Nunam.Core.Data;
+using Nunam.Core.Metrics;
+using Prometheus;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +24,7 @@ builder.Services.Configure<DocumentPreviewOptions>(builder.Configuration.GetSect
 builder.Services.Configure<FaceOptions>(builder.Configuration.GetSection(FaceOptions.SectionName));
 builder.Services.Configure<ImageSearchOptions>(builder.Configuration.GetSection(ImageSearchOptions.SectionName));
 var auth = builder.Configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
+var metrics = builder.Configuration.GetSection(MetricsOptions.SectionName).Get<MetricsOptions>() ?? new MetricsOptions();
 
 builder.Services.AddDbContext<NunamDbContext>(opt => opt
     .UseNpgsql(builder.Configuration.GetConnectionString("Postgres"), npg => npg.UseVector())
@@ -56,6 +60,7 @@ builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<MachineScope>();
 builder.Services.AddSingleton<IndexerPackages>();
 builder.Services.AddHostedService<MaintenanceWorker>();
+builder.Services.AddSingleton<IndexStats>();
 
 builder.Services
     .AddAuthentication(SessionAuthenticationHandler.SchemeName)
@@ -94,9 +99,20 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
+Metrics.SuppressDefaultMetrics(new SuppressDefaultMetricOptions { SuppressDebugMetrics = true, SuppressEventCounters = true, SuppressMeters = true });
+MeterAdapter.StartListening(new MeterAdapterOptions { InstrumentFilterPredicate = i => i.Meter.Name == "System.Runtime" });
+Metrics.CreateGauge("nunam_build_info", "The running build; always 1.", "version")
+    .WithLabels(typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0").Set(1);
+
 var app = builder.Build();
 
+app.UseMetricsPort(metrics);
+if (metrics.Enabled) app.Services.GetRequiredService<IndexStats>().Register();
+
 if (auth.TrustForwardedHeaders) app.UseForwardedHeaders();
+// Explicit, so the request metrics below see each request's route template.
+app.UseRouting();
+app.UseHttpMetrics(o => o.ReduceStatusCodeCardinality());
 
 app.UseExceptionHandler(new ExceptionHandlerOptions
 {

@@ -16,11 +16,29 @@ namespace Nunam.API.Endpoints
         {
             app.MapGet("/api/status", GetStatusAsync).WithName("GetStatus");
             app.MapGet("/api/machines", GetMachinesAsync).WithName("GetMachines");
-            app.MapGet("/healthz", async (NunamDbContext db, CancellationToken ct) =>
-                await db.Database.CanConnectAsync(ct) ? Results.Ok("ok") : Results.StatusCode(StatusCodes.Status503ServiceUnavailable))
+            app.MapGet("/healthz", CheckHealthAsync)
                 .AllowAnonymous()
                 .ExcludeFromDescription();
             return app;
+        }
+
+        /// <summary>Open to anyone, through the UI's proxy too: it tells only whether the API can reach its database.</summary>
+        private static async Task<IResult> CheckHealthAsync(NunamDbContext db, CancellationToken cancellationToken)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            bool reachable;
+            try
+            {
+                reachable = await db.Database.CanConnectAsync(timeout.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                reachable = false;
+            }
+            return reachable
+                ? Results.Json(new { status = "ok", database = "ok" })
+                : Results.Json(new { status = "unhealthy", database = "unreachable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
         }
 
         private static async Task<IndexStatus> GetStatusAsync(

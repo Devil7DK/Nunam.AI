@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Nunam.API.Auth;
+using Nunam.API.Metrics;
 using Nunam.API.Services;
 using Nunam.Core.Agents;
 using Nunam.Core.AI;
@@ -235,6 +236,7 @@ namespace Nunam.API.Endpoints
             foreach (var result in results)
             {
                 if (!jobs.TryGetValue(result.Id, out var job)) continue;
+                JobMetrics.Settled(job.Kind, result.Outcome, job.LastModified);
 
                 switch (result.Outcome)
                 {

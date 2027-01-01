@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Nunam.API.Auth;
+using Nunam.API.Metrics;
 using Nunam.API.Services;
 using Nunam.Core.Agents;
 using Nunam.Core.Data;
@@ -328,6 +329,7 @@ namespace Nunam.API.Endpoints
             if (job.Status != IndexJobStatus.Processing) return TypedResults.Conflict();
 
             job.Stage = result.Stage;
+            JobMetrics.Settled(job.Kind, result.Outcome, job.LastModified);
             switch (result.Outcome)
             {
                 case JobOutcome.Done when result.File is { } parsed:
