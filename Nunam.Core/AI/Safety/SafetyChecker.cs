@@ -18,6 +18,9 @@ namespace Nunam.Core.AI.Safety
         /// <summary>Whether this checker can give a vision rating, not only a local one.</summary>
         public bool HasVision => mode == SafetyCheckMode.Vision && vision is not null;
 
+        /// <summary>The vision model that rates images, or <c>local</c> for the local classifier.</summary>
+        public string Model => HasVision ? vision!.Model : "local";
+
         /// <param name="fallBack">Whether the local classifier answers when the vision model fails; without it, the failure is thrown.</param>
         /// <returns><c>null</c> when the mode is <see cref="SafetyCheckMode.Off"/>.</returns>
         public async Task<SafetyVerdict?> CheckAsync(ReadOnlyMemory<byte> image, string mediaType, CancellationToken cancellationToken, bool fallBack = true)
