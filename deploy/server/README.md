@@ -68,6 +68,49 @@ docker compose logs -f nunam-api nunam-aiworker
 docker compose exec postgres psql -U nunam -d nunam
 ```
 
+## Monitoring
+
+`GET /healthz`, on the UI's ports and through any proxy in front of them, answers `{"status":"ok","database":"ok"}` while the API reaches its database, and 503 otherwise. It is open to anyone and tells nothing else. Docker marks `nunam-api` and `nunam-aiworker` unhealthy when theirs stop answering.
+
+For Prometheus, set `NUNAM_METRICS_TOKEN` in `.env`: the API serves `/metrics` on port 9464 and the AI worker on 9465, to requests with `Authorization: Bearer <token>`. Those ports answer nothing else. They listen on the host only until `NUNAM_METRICS_ADDRESS=0.0.0.0` opens them to the LAN. A scrape job:
+
+```yaml
+- job_name: nunam
+  authorization:
+    credentials_file: /etc/prometheus/nunam-token
+  static_configs:
+    - targets: ['nunam-host:9464', 'nunam-host:9465']
+```
+
+The API's numbers cover the whole pipeline, since every indexer and the AI worker send their results through it. Queue and indexer gauges are read from the database at most every 20 seconds, file and table sizes every 5 minutes. Stages are `parse`, `describe`, `embed`, `classify`, `faces` and `image_embed`.
+
+| Metric | What it is |
+| --- | --- |
+| `nunam_jobs{stage,state}` | Jobs queued, processing, done (kept a week) and failed |
+| `nunam_oldest_pending_job_age_seconds{stage,machine}` | How long the longest-waiting job has waited: the sign of a stuck stage |
+| `nunam_oldest_processing_job_age_seconds{stage}` | How long ago the oldest job still processing was claimed |
+| `nunam_jobs_processed_total{stage,result}` | Results sent: `done`, `failed`, `retry`, `returned` |
+| `nunam_job_duration_seconds{stage}` | Claim to done or failed |
+| `nunam_indexer_last_seen_timestamp_seconds{machine}` | When the machine's indexer last called in |
+| `nunam_indexer_last_scan_finished_timestamp_seconds{machine}` | When it last finished a full scan |
+| `nunam_indexer_info{machine,version,state}` | Its version and state (`running`, `scanning`, `paused`) |
+| `nunam_files{machine,type}`, `nunam_file_bytes{machine,type}` | Files indexed, and their size |
+| `nunam_files_described{machine}`, `nunam_files_embedded{machine}` | Files with a description, and with a text embedding |
+| `nunam_db_size_bytes`, `nunam_db_table_rows_estimate{table}`, `nunam_db_table_size_bytes{table}` | The database |
+| `nunam_stats_last_refresh_timestamp_seconds{group}`, `nunam_stats_refresh_errors_total{group}` | Whether the database gauges above are current |
+| `http_request_duration_seconds{code,method,endpoint}` | API requests by route |
+| `nunam_build_info{version}` | The running release |
+
+The AI worker adds what only it sees, the models' answers, with `op` one of `describe`, `embed` and `safety`:
+
+| Metric | What it is |
+| --- | --- |
+| `nunam_model_request_duration_seconds{op,provider,model}` | Time to a successful answer |
+| `nunam_model_request_errors_total{op,provider,model}` | Requests that failed, timed out or came back empty |
+| `nunam_model_tokens_total{provider,model,direction}` | Tokens describe providers reported |
+
+Both also serve the usual `process_*` and `system_runtime_*` .NET numbers. Logs are one line per entry, starting `info:`, `warn:`, `fail:` or `crit:`.
+
 ## Backing it up
 
 Everything is in the `nunam_pgdata` volume. It can all be rebuilt by indexing again, but descriptions and embeddings take hours of GPU time, so dump it nightly:

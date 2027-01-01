@@ -57,10 +57,22 @@ services:
       # Encrypts describe providers' API keys in the database.
       Secrets__Key: ${NUNAM_SECRETS_KEY:-}
       DocumentPreview__GotenbergUrl: http://gotenberg:3000
+      # /metrics for Prometheus, on a port that answers nothing else.
+      ASPNETCORE_HTTP_PORTS: '8080;9464'
+      Metrics__Port: '9464'
+      Metrics__Token: ${NUNAM_METRICS_TOKEN:-}
       TZ: ${TZ}
+    ports:
+      - '${NUNAM_METRICS_ADDRESS:-127.0.0.1}:${API_METRICS_PORT:-9464}:9464'
     volumes:
       - ./packages:/packages:ro
     networks: [default, converter]
+    healthcheck:
+      test: ['CMD', 'bash', '-c', "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /healthz HTTP/1.0\r\n\r\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     depends_on:
       migrations:
         condition: service_completed_successfully
@@ -93,7 +105,18 @@ services:
       AI__Provider: ${AI_PROVIDER}
       AI__BaseUrl: ${AI_BASE_URL}
       AI__EmbeddingModel: ${AI_EMBEDDING_MODEL}
+      # /healthz, and /metrics for Prometheus.
+      Metrics__Port: '9465'
+      Metrics__Token: ${NUNAM_METRICS_TOKEN:-}
       TZ: ${TZ}
+    ports:
+      - '${NUNAM_METRICS_ADDRESS:-127.0.0.1}:${WORKER_METRICS_PORT:-9465}:9465'
+    healthcheck:
+      test: ['CMD', 'bash', '-c', "exec 3<>/dev/tcp/127.0.0.1/9465 && printf 'GET /healthz HTTP/1.0\r\n\r\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     volumes:
       # InsightFace's det_10g.onnx and w600k_r50.onnx, for faces. Their licence keeps them out of the image.
       - ./models/faces:/app/models/faces:ro

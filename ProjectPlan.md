@@ -888,6 +888,13 @@ From the first full security audit (2026-11-20; report kept outside the repo). S
 - [ ] Free and total space per watch folder, reported by the indexer.
 - [ ] Duplicates: needs content hashes from the indexer.
 
+### Phase 22 — Monitoring
+- [x] `GET /healthz` answers JSON, 503 when the database is unreachable (5 s timeout), and the UI's nginx passes it to the API, so uptime checks reach it through the LAN and the public address.
+- [x] Prometheus `/metrics` (prometheus-net, MIT) on ports of their own, the API's 9464 and the AI worker's 9465, behind a bearer token (`Metrics:Token`, `NUNAM_METRICS_TOKEN`); without a token, or on any other path, those ports answer 404, so the API port published past nginx serves nothing whose forwarded headers it would trust. Published on `127.0.0.1` unless `NUNAM_METRICS_ADDRESS` opens them.
+- [x] API: queue depth, oldest pending and processing job, indexers' last call, scan and version, files and bytes per machine and type, database and table sizes, read from the database at most every 20 s (queue) or 5 min (sizes) when scraped; results and claim-to-result durations per stage as the agents send them; request durations by route. Worker: model request durations, errors and tokens by op, provider and model. Metric list in `deploy/server/README.md`. Release images carry their version (`VERSION` build argument), which `nunam_build_info` reports.
+- [x] Docker health checks for the API and AI worker (bash `/dev/tcp`; the .NET images have no curl). Console logs are one line per entry.
+- [ ] Prometheus scrape jobs, alerts, the Grafana dashboard and the Homepage card live with the homelab's monitoring stack (CT 119), outside this repository.
+
 ### Rollout — after features, testing and review are done
 
 - [x] Images on GitHub Packages — `.github/workflows/images.yml` builds `nunam-{api,ui,aiworker,migrations}` for linux/amd64 on every push to `master` and pushes `ghcr.io/devil7dk/nunam-*:latest` and `:<yyyymmdd>-<sha7>` with the workflow's `GITHUB_TOKEN` (layer cache in GitHub Actions; actions pinned by commit; nothing runs for pull requests). `deploy/server` pulls from there (`NUNAM_REGISTRY=ghcr.io/devil7dk`); the Harbor registry is no longer used. First run green on 2026-11-24; the packages are public (anonymous pulls work).
