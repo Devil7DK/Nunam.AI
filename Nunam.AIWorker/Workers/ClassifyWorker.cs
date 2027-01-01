@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Nunam.AIWorker.Metrics;
 using Nunam.Core.Agents;
 using Nunam.Core.AI.Safety;
 using Nunam.Core.Entities;
@@ -60,7 +61,8 @@ namespace Nunam.AIWorker.Workers
             try
             {
                 var mediaType = MediaTypes.Detect(preview, job.Extension ?? Path.GetExtension(job.FileName));
-                var verdict = await checker.CheckAsync(preview, mediaType, cancellationToken, fallBack: false);
+                var verdict = await WorkerMetrics.TimeAsync("safety", "safety-check", checker.Model,
+                    () => checker.CheckAsync(preview, mediaType, cancellationToken, fallBack: false), cancellationToken);
                 return verdict is null ? Result(job, JobOutcome.Returned) : Result(job, JobOutcome.Done, safety: verdict);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

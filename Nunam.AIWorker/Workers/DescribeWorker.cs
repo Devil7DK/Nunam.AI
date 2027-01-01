@@ -1,6 +1,7 @@
 using System.ClientModel;
 using System.IO;
 using Microsoft.Extensions.Options;
+using Nunam.AIWorker.Metrics;
 using Nunam.Core.AI;
 using Nunam.Core.AI.Safety;
 using Nunam.Core.Agents;
@@ -227,7 +228,8 @@ namespace Nunam.AIWorker.Workers
                 if (checker is null or { Mode: SafetyCheckMode.Off }) return Result(job, JobOutcome.Returned);
                 try
                 {
-                    verdict = await checker.CheckAsync(preview, mediaType, stoppingToken);
+                    verdict = await WorkerMetrics.TimeAsync("safety", "safety-check", checker.Model,
+                        () => checker.CheckAsync(preview, mediaType, stoppingToken), stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -277,7 +279,9 @@ namespace Nunam.AIWorker.Workers
                 if (handedOver) Interlocked.Increment(ref attempt.InFlight);
                 try
                 {
-                    var outcome = await current.Describer.DescribeAsync(preview, mediaType, stoppingToken);
+                    var outcome = await WorkerMetrics.TimeAsync("describe", settings.Name, settings.Model,
+                        () => current.Describer.DescribeAsync(preview, mediaType, stoppingToken), stoppingToken);
+                    WorkerMetrics.CountTokens(settings.Name, settings.Model, outcome.InputTokens, outcome.OutputTokens);
                     lock (_gate)
                     {
                         current.UnreportedSpend += Cost(settings, outcome.InputTokens, outcome.OutputTokens);

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using Nunam.AIWorker.Metrics;
 using Nunam.Core.AI;
 using Nunam.Core.Agents;
 using Nunam.Core.Entities;
@@ -15,9 +16,11 @@ namespace Nunam.AIWorker.Workers
         WorkerServer server,
         IServiceScopeFactory scopeFactory,
         IOptions<AIWorkerOptions> options,
+        IOptions<AIOptions> aiOptions,
         ILogger<EmbedWorker> logger) : PollingWorker(logger)
     {
         private readonly AIWorkerOptions _options = options.Value;
+        private readonly AIOptions _ai = aiOptions.Value;
         private readonly ILogger<EmbedWorker> _logger = logger;
         private readonly ResultOutbox _outbox = new(server, logger);
 
@@ -49,7 +52,7 @@ namespace Nunam.AIWorker.Workers
             var result = PollResult.DidWork;
             try
             {
-                var vectors = await ai.EmbedDocumentsAsync([.. jobs.Select(BuildInput)], cancellationToken);
+                var vectors = await EmbedAsync(ai, [.. jobs.Select(BuildInput)], cancellationToken);
                 for (var i = 0; i < jobs.Count; i++)
                 {
                     _outbox.Add(new WorkerJobResult(jobs[i].Id, JobOutcome.Done, null, null, vectors[i].ToArray(), false));
@@ -79,6 +82,10 @@ namespace Nunam.AIWorker.Workers
             return await _outbox.SendAsync(CancellationToken.None) ? result : PollResult.Backoff;
         }
 
+        private Task<IReadOnlyList<Pgvector.Vector>> EmbedAsync(IAIInferenceService ai, IReadOnlyList<string> inputs, CancellationToken cancellationToken) =>
+            WorkerMetrics.TimeAsync("embed", _ai.Provider.ToString(), _ai.EmbeddingModel,
+                () => ai.EmbedDocumentsAsync(inputs, cancellationToken), cancellationToken);
+
         /// <summary>Returns false when the backend went away part-way; unfinished jobs go back to the queue.</summary>
         private async Task<bool> EmbedOneByOneAsync(IAIInferenceService ai, List<WorkerJob> jobs, CancellationToken cancellationToken)
         {
@@ -87,7 +94,7 @@ namespace Nunam.AIWorker.Workers
                 var job = jobs[i];
                 try
                 {
-                    var vector = (await ai.EmbedDocumentsAsync([BuildInput(job)], cancellationToken))[0];
+                    var vector = (await EmbedAsync(ai, [BuildInput(job)], cancellationToken))[0];
                     _outbox.Add(new WorkerJobResult(job.Id, JobOutcome.Done, null, null, vector.ToArray(), false));
                 }
                 catch (Exception ex)

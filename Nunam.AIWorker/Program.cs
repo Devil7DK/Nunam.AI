@@ -1,7 +1,10 @@
 using Nunam.AIWorker;
+using Nunam.AIWorker.Metrics;
 using Nunam.AIWorker.Workers;
 using Nunam.Core.Agents;
 using Nunam.Core.AI;
+using Nunam.Core.Metrics;
+using Prometheus;
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -21,6 +24,11 @@ builder.Services.AddNunamAI(builder.Configuration);
 
 builder.Services.AddSingleton<SafetyChecks>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SafetyChecks>());
+
+builder.Services.Configure<MetricsOptions>(builder.Configuration.GetSection(MetricsOptions.SectionName));
+builder.Services.AddHostedService<MetricsServer>();
+Metrics.SuppressDefaultMetrics(new SuppressDefaultMetricOptions { SuppressDebugMetrics = true, SuppressEventCounters = true, SuppressMeters = true });
+MeterAdapter.StartListening(new MeterAdapterOptions { InstrumentFilterPredicate = i => i.Meter.Name == "System.Runtime" });
 
 // Queue consumers.
 builder.Services.AddHostedService<ClassifyWorker>();
