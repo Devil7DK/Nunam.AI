@@ -73,6 +73,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+      start_interval: 5s
     depends_on:
       migrations:
         condition: service_completed_successfully
@@ -121,7 +122,9 @@ services:
       # InsightFace's det_10g.onnx and w600k_r50.onnx, for faces. Their licence keeps them out of the image.
       - ./models/faces:/app/models/faces:ro
     depends_on:
-      - nunam-api
+      # Its first calls would be refused while the API starts, logged as failures.
+      nunam-api:
+        condition: service_healthy
 
   # Converts Office documents to PDF when someone asks for a preview. Documents are untrusted input, so
   # its only network is one with no way out, LibreOffice fetches nothing, and macros stay off.
